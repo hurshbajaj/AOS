@@ -335,3 +335,15 @@ The original Satoshi files may be found in `assets/fonts/` as the build source a
 ## Credits
 
 The Earth textures come from NASA Visible Earth: Blue Marble Next Generation, Black Marble 2016, and a cloud composite (public domain). The Satoshi typeface is by Indian Type Foundry and is available through Fontshare.
+
+## Under the hood
+
+WGS84 ellipsoid geodesy with TEME↔ECEF rotation through the IAU GMST polynomial and Bowring's closed-form geodetic inversion; SGP4 from TLE alongside a J2 secular propagator with Newton–Raphson eccentric anomaly, Walker patterns and sun-synchronous inclinations inverted from the J2 nodal rate; conjunction screening by apogee–perigee band admission filter, coarse sweep with three-point minimum detection, parabolic sub-step TCA fit and golden-section refinement to millisecond tolerance, Foster-method collision probability over a 32×64 polar quadrature, struct-of-arrays buffers with a zero-allocation inner loop, sharded across six Web Workers;   
+
+free-space path loss at 20·log10(4πd/λ) from L to V and optical with a 1/sin(ε) slant-path penalty and a nine-layer piecewise-exponential atmosphere scaled by (F10.7/150)^0.6 and ap inflation; f⁻² flare attenuation and a 67° − 2·Kp auroral oval in dipole colatitude over the 18–06 MLT sector; hazard footprints as a depth-field algebra of caps, ellipses, shells, orbit bands, sunlit hemispheres, magnetic bands and polygon rings under intersection, union and difference, with step, trapezoid, exponential-decay, Gaussian, recurring and persistent envelopes; 
+
+a 20→24→12→2 tanh MLP with Glorot init, Adam, dual regression and probability heads, Carrington-lag and 81-day F10.7 anomaly features, a strictly chronological split, early stopping on RMSE + 4·Brier and a seeded PRNG, scoring 1.124 RMSE, 0.856 MAE and 0.0727 Brier for 16.7% and 25.5% skill over persistence and climatology with a detection/false-alarm/CSI reliability table;   
+
+an operator data layer of line-addressed documents, cited facts and named models resolved facts → models → live readings with cycle detection, evaluated by a hand-written tokeniser and precedence-climbing parser over a lazily-branching AST interpreter; a zero-dependency contract crate, single-dependency engine, hand-rolled streaming JSON writer and ~360 KB bundle behind a versioned C ABI with monomorphized script dispatch, trait-level overrides for propagator, screening, link budget, atmosphere and visibility, and a manifest introspected from the compiled `.wasm`; 
+
+two-stage `bwrap --unshare-all --die-with-parent` build isolation with offline compilation and CPU and file-size rlimits; GLSL terminator smoothstep and `pow(1 - |N·V|, 3.2)` Fresnel rim over typed-array point clouds with screen-space occlusion-aware picking, inverse-quaternion edge bearings and Rodrigues sky alignment; and greedy nearest-neighbour hand-track association with handedness penalties, One Euro adaptive filtering, score fusion with margin and floor gating, and asymmetric 2/4-frame hysteresis.
