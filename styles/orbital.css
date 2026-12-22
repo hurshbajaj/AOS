@@ -2208,9 +2208,29 @@
 .screen__body {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(16rem, 1fr);
-  gap: 16px;
   min-height: 0;
   overflow: hidden;
+}
+
+/* The figures row and the plot are one thing: the left half. The right half
+   begins at the same line they do, which is the point of the split. */
+.screen__left {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding-right: 18px;
+}
+
+.screen__left .screen__chart {
+  flex: 1 1 auto;
+}
+
+.screen__list,
+.screen__solve {
+  padding-left: 18px;
+  border-left: 1px solid var(--hair);
 }
 
 .screen__chart {
@@ -2248,6 +2268,239 @@
 
 .screen__dot.is-alert {
   fill: #ff7a7a;
+}
+
+/* Swap --rule-tint for another colour to restyle the crosshair. The alert
+   variant below is deliberate: the line picks up the warning colour when the
+   encounter it is reading sits inside the alert radius, so the crosshair says
+   something rather than only pointing. */
+.screen__rule {
+  --rule-tint: rgb(255 255 255 / 0.3);
+  stroke: var(--rule-tint);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+  transition: stroke 120ms ease;
+}
+
+.screen__rule.is-alert {
+  --rule-tint: color-mix(in srgb, #ff7a7a 70%, transparent);
+}
+
+.screen__dot.is-lit {
+  fill: var(--white);
+  r: 3.4;
+}
+
+.screen__dot.is-alert.is-lit {
+  fill: #ff9f9f;
+}
+
+.screen__read {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  max-width: 13rem;
+  padding: 6px 8px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 4px;
+  background: rgb(10 10 12 / 0.94);
+  pointer-events: none;
+  /* Vertical only. The horizontal side is anchored with left or right so the
+     box is laid out against the space it actually occupies -- see the note in
+     #screenHover. */
+  transform: translateY(-50%);
+}
+
+.screen__read-km {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--white);
+}
+
+.screen__read.is-alert .screen__read-km {
+  color: #ff7a7a;
+}
+
+.screen__read-pair {
+  overflow: hidden;
+  font-size: 0.625rem;
+  line-height: 1.35;
+  color: var(--white-60, rgb(255 255 255 / 0.6));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.screen__solve {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.backlink--inline {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--white-40);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.625rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transition: color 160ms ease;
+}
+
+.backlink--inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.backlink--inline svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.backlink--inline:hover {
+  color: var(--white);
+}
+
+.screen__solve-pair {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--white);
+}
+
+.screen__facts--tight {
+  gap: 8px 18px;
+}
+
+.screen__aim {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.screen__aim-label {
+  font-size: 0.5625rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--white-40);
+}
+
+.screen__aim-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.screen__aim-opt {
+  padding: 3px 9px;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  background: none;
+  color: var(--white-40);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  transition: color 160ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+
+.screen__aim-opt:hover {
+  color: var(--white-80);
+  border-color: var(--hair-strong);
+}
+
+.screen__aim-opt.is-on {
+  color: var(--white);
+  border-color: var(--hair-strong);
+  background: rgb(255 255 255 / 0.08);
+}
+
+.screen__aim-opt:focus-visible {
+  outline: none;
+  border-color: var(--white);
+}
+
+.screen__burn {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 16px;
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+}
+
+.screen__burn .screen__facts {
+  margin-top: 2px;
+}
+
+.screen__burn-dv {
+  font-variant-numeric: tabular-nums;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--white);
+}
+
+.screen__burn-way {
+  font-size: 0.625rem;
+  line-height: 1.4;
+  color: var(--white-40);
+}
+
+.screen__solve-why {
+  margin: 0;
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  color: var(--white-60, rgb(255 255 255 / 0.6));
+}
+
+.screen__rowstack--right {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.screen__pc,
+.screen__read-pc {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.5625rem;
+  letter-spacing: 0.06em;
+  color: var(--white-40);
+}
+
+.screen__pc.is-act,
+.screen__read-pc.is-act {
+  color: #ff7a7a;
+}
+
+.screen__read-pc {
+  margin-top: 2px;
+}
+
+.screen__read-when {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.5625rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--white-40);
 }
 
 .screen__axis {
@@ -2333,18 +2586,18 @@
 }
 
 .screen__more,
-.screen__caveat {
-  margin: 4px 0 0;
-  font-size: 0.625rem;
-  line-height: 1.5;
-  color: var(--white-40);
-}
-
 .screen__waitfoot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
+}
+
+.screen__more {
+  margin: 6px 0 0;
+  font-size: 0.625rem;
+  line-height: 1.5;
+  color: var(--white-40);
 }
 
 .screen__cancel {
@@ -2364,29 +2617,6 @@
   border-color: var(--white);
   background: rgb(255 255 255 / 0.06);
   color: var(--white);
-}
-
-.screen__sample {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  font-size: 0.6875rem;
-  line-height: 1.5;
-  color: var(--white-40);
-}
-
-.screen__pill {
-  flex: 0 0 auto;
-  padding: 3px 9px;
-  border: 1px solid color-mix(in srgb, #ffc34d 44%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, #ffc34d 12%, transparent);
-  color: #ffc34d;
-  font-size: 0.5625rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
 }
 
 .screen__wait {

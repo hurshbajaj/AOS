@@ -1,4 +1,4 @@
-import { El, install, textOf } from "./dom-shim.mjs";
+import { El, flush, install, textOf } from "./dom-shim.mjs";
 
 install();
 
@@ -79,6 +79,17 @@ const noop = { onBack() {}, onRun() {}, onFocus() {} };
   ok("the closest approach is on the face of it", /1.97 km/.test(words));
   ok("as is how many need looking at", /17/.test(words));
 
+  const left = find(panel, "screen__left");
+  ok("the chart and its figures are one half", Boolean(left) && Boolean(find(left, "screen__facts")) && Boolean(find(left, "screen__chart")));
+  ok("and the list is not inside that half", !find(left, "screen__list"));
+  ok("the two halves are siblings under the body", find(panel, "screen__body").children.length === 2);
+
+  const grid = all(panel, "screen__grid");
+  ok("no grid line lands on the plot edge", grid.every((g) => {
+    const x = Number(g.getAttribute("x1"));
+    return x > 0.5 && x < 599.5;
+  }), grid.map((g) => g.getAttribute("x1")).join(","));
+
   const dots = all(panel, "screen__dot");
   ok("every encounter is a point on the chart", dots.length === 2, String(dots.length));
   ok("the close one is marked as such", dots.filter((d) => d._cls.has("is-alert")).length === 1);
@@ -89,10 +100,6 @@ const noop = { onBack() {}, onRun() {}, onFocus() {} };
   ok("the alerting one is flagged", rows[0]._cls.has("is-alert"));
   rows[0].dispatch("click");
   ok("and picking one hands back which", focused?.other === "norad-1");
-
-  ok("sample data is not flagged when the result is real", !find(panel, "screen__pill"));
-
-  ok("the caveat is shown with the numbers", /covariance/.test(words), "no caveat on the panel");
 
   const back = find(panel, "backlink--screen");
   ok("there is a way out", Boolean(back));
@@ -118,10 +125,8 @@ const noop = { onBack() {}, onRun() {}, onFocus() {} };
   ok("and no caveat, since there are no distances for it to qualify", !textOf(quiet).some((line) => /covariance/.test(line)));
 
   const sample = inspector.showScreening({
-    result: { sample: true, hours: 24, alertKm: 10, catalogue: 18556, total: 10704, alerts: 31, fleet: [], encounters: [], histogram: [] },
+    result: { hours: 24, alertKm: 10, catalogue: 18556, total: 10704, alerts: 31, fleet: [], encounters: [], histogram: [] },
   }, noop);
-  ok("and is flagged in as many words when it is not", Boolean(find(sample, "screen__pill")));
-  ok("saying how to get the real thing", /screen=sample/.test(textOf(sample).join(" ")));
 
   let cancelled = 0;
   const running = inspector.showScreening({ message: "Sweeping\u2026", fraction: 0.4 }, { ...noop, onCancel: () => (cancelled += 1) });
@@ -171,6 +176,156 @@ const noop = { onBack() {}, onRun() {}, onFocus() {} };
   const withMark = chat.naturalHeight();
   chat.idle.remove();
   ok("and it is not counted in the drag ceiling", chat.naturalHeight() === withMark, `${chat.naturalHeight()} vs ${withMark}`);
+}
+
+{
+  const result = {
+    hours: 24,
+    alertKm: 10,
+    catalogue: 18556,
+    total: 3,
+    alerts: 1,
+    fleet: [{ id: "mesh-1", name: "AOS-04" }],
+    encounters: [
+      { mine: "mesh-1", mineName: "AOS-04", other: "n1", name: "FENGYUN 1C DEB", km: 1.97, inHours: 16.27, alert: true },
+      { mine: "mesh-1", mineName: "AOS-04", other: "n2", name: "COSMOS 2251 DEB", km: 40.5, inHours: 12, alert: false },
+      { mine: "mesh-1", mineName: "AOS-04", other: "n3", name: "IRIDIUM 33 DEB", km: 2.4, inHours: 12.05, alert: true },
+    ],
+    histogram: [],
+  };
+  const panel = inspector.showScreening({ result, caveat: CAVEAT }, noop);
+  const svg = find(panel, "screen__svg");
+  const rule = find(panel, "screen__rule");
+  const readout = find(panel, "screen__read");
+
+  const top = Math.max(result.alertKm * 4, 40);
+  const atHour = (h) => (h / result.hours) * 272;
+  const atKm = (km) => ((150 - (Math.min(km, top) / top) * 144 - 3) / 150) * 44;
+  const move = (x, y) => {
+    svg.dispatch("pointermove", { clientX: x, clientY: y });
+    flush();
+  };
+  const lit = () => all(panel, "screen__dot").filter((d) => d._cls.has("is-lit"));
+
+  ok("the chart carries a crosshair", Boolean(rule));
+  ok("hidden until the pointer is over it", rule.style.display === "none");
+  ok("and a readout that starts closed", readout.hidden === true);
+
+  svg.dispatch("pointerenter", {});
+  move(atHour(16.27), atKm(1.97));
+  ok("hovering an encounter opens the readout", readout.hidden === false);
+  const said = textOf(readout).join(" ");
+  ok("naming the miss distance", /1\.97 km/.test(said), said);
+  ok("and both objects in the pair", /AOS-04/.test(said) && /FENGYUN 1C DEB/.test(said), said);
+  ok("and when it happens", /T\+16\.27 h/.test(said), said);
+  ok("the rule is shown", rule.style.display !== "none");
+  ok("an alerting encounter is marked as such", readout._cls.has("is-alert"));
+  ok("and tints the rule with it", rule._cls.has("is-alert"));
+  ok("its dot is lit", lit().length === 1);
+
+  const between = (atHour(12) + atHour(16.27)) / 2;
+  move(between, atKm(5));
+  ok("the rule sits under the pointer, not on a dot", Math.abs(Number(rule.getAttribute("x1")) - (between / 272) * 600) < 0.5, rule.getAttribute("x1"));
+  ok("and never leaves the plot", Number(rule.getAttribute("x1")) >= 0 && Number(rule.getAttribute("x1")) <= 600);
+
+  move(-40, 20);
+  ok("a pointer left of the plot clamps to its edge", Number(rule.getAttribute("x1")) === 0, rule.getAttribute("x1"));
+
+  move(atHour(12.02), atKm(2.4));
+  ok("low in the chart reads the close approach", /2\.40 km/.test(textOf(readout).join(" ")), textOf(readout).join(" "));
+  move(atHour(12.02), atKm(40.5));
+  ok("high in the chart reads the distant one", /40\.50 km/.test(textOf(readout).join(" ")), textOf(readout).join(" "));
+  ok("a safe encounter clears the alert tint", !readout._cls.has("is-alert") && !rule._cls.has("is-alert"));
+  ok("only ever one dot lit at a time", lit().length === 1);
+
+  move(atHour(23.6), atKm(5));
+  ok("close to the right edge the box flips", readout._cls.has("is-flipped"));
+  ok("anchoring to the right so it can use the room", readout.style.right !== "auto" && readout.style.right !== undefined, String(readout.style.right));
+  ok("and letting go of the left edge", readout.style.left === "auto", String(readout.style.left));
+
+  move(atHour(4), atKm(5));
+  ok("away from the edge it anchors left again", !readout._cls.has("is-flipped") && readout.style.right === "auto");
+  ok("offset clear of the rule", Number.parseFloat(readout.style.left) > (atHour(4) / 272) * 600 * 0 + 1, String(readout.style.left));
+
+  svg.dispatch("pointerleave", {});
+  ok("leaving the chart closes the readout", readout.hidden === true);
+  ok("puts the rule away", rule.style.display === "none");
+  ok("and unlights every dot", lit().length === 0);
+}
+
+{
+  const row = {
+    mine: "mesh-1",
+    mineName: "AOS-04",
+    other: "n1",
+    name: "FENGYUN 1C DEB",
+    km: 1.2,
+    inHours: 9,
+    alert: true,
+    pc: 4.1e-5,
+    sigmaAlongKm: 2.7,
+    sigmaCrossKm: 1.5,
+    mineAgeDays: 0.6,
+    otherAgeDays: 1.4,
+    relKms: 11.4,
+  };
+  const result = {
+    hours: 24, alertKm: 10, catalogue: 18556, total: 1, alerts: 1,
+    fleet: [{ id: "mesh-1", name: "AOS-04" }], encounters: [row], histogram: [],
+  };
+
+  let picked = null;
+  let cleared = 0;
+  let aimed = null;
+  const handlers = {
+    onBack() {}, onRun() {},
+    onFocus: (r) => (picked = r),
+    onDeselect: () => (cleared += 1),
+    onRetarget: (v) => (aimed = v),
+  };
+
+  const listing = inspector.showScreening({ result, caveat: CAVEAT }, handlers);
+  ok("with nothing picked the list is shown", Boolean(find(listing, "screen__list")));
+  ok("and no manoeuvre view", !find(listing, "screen__solve"));
+  all(listing, "screen__row")[0].dispatch("click");
+  ok("clicking a row hands it back", picked?.other === "n1");
+
+  const solving = inspector.showScreening(
+    { result, caveat: CAVEAT, selected: row, target: 1e-6, solution: { solved: true, dvMs: 0.0084, direction: "retrograde", leadSeconds: 9 * 3600, missKm: 3.4, after: 8.1e-7, driftM: 816, budgetFraction: 0.00042 } },
+    handlers,
+  );
+  ok("picking one replaces the list", !find(solving, "screen__list") && Boolean(find(solving, "screen__solve")));
+  ok("and the chart is still there", Boolean(find(solving, "screen__svg")));
+
+  const words = textOf(solving).join(" ");
+  ok("the pair is named", /AOS-04/.test(words) && /FENGYUN 1C DEB/.test(words));
+  ok("the miss and probability are given", /1\.20 km/.test(words) && /4\.1e/.test(words), words.slice(0, 120));
+  ok("the modelled uncertainty is shown", /2\.7 \/ 1\.5 km/.test(words));
+  ok("and element age with it", /0\.6 \/ 1\.4 d/.test(words));
+
+  ok("the burn is the headline, in units that suit its size", /8\.4 mm\/s/.test(words), words.slice(0, 200));
+  ok("with its direction and lead", /retrograde/.test(words) && /9\.0 h before/.test(words));
+  ok("the miss it buys", /3\.40 km/.test(words));
+  ok("the probability it lands on", /8\.1e/.test(words));
+
+  const options = all(solving, "screen__aim-opt");
+  ok("every target is offered as its own control", options.length === 6, String(options.length));
+  ok("exactly one reads as chosen", options.filter((o) => o._cls.has("is-on")).length === 1);
+  const chosen = options.find((o) => o._cls.has("is-on"));
+  ok("and it is the target the state carries", textOf(chosen).join("").includes("1.0e\u22126"), textOf(chosen).join(""));
+  ok("marked for assistive tech as well as colour", chosen.getAttribute("aria-pressed") === "true");
+  options[4].dispatch("click");
+  ok("picking another is handed back", aimed === 1e-8, String(aimed));
+
+  find(solving, "backlink--inline").dispatch("click");
+  ok("the back arrow returns to the list", cleared === 1);
+
+  const stuck = inspector.showScreening(
+    { result, caveat: CAVEAT, selected: row, target: 1e-9, solution: { solved: false, why: "No along-track burn brings this under the threshold within 50 km of displacement." } },
+    handlers,
+  );
+  ok("an unsolvable aim says so plainly", /No along-track burn/.test(textOf(stuck).join(" ")));
+  ok("and proposes no burn", !find(stuck, "screen__burn-dv"));
 }
 
 console.log(failures ? `\n${failures} failed` : "\nall green");

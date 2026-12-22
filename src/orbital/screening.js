@@ -1,15 +1,14 @@
 import { fetchScreeningSet } from "./catalogue.js";
 import { histogram } from "./conjunctions.js";
-import { sampleResult } from "./screening-sample.js";
+import { ACT_ABOVE, collisionProbability, collisionProbabilityFast, combinedSigma } from "./avoidance.js";
 
 export class Screening {
   #lanes = [];
   #catalogue = null;
   #sources = [];
 
-  constructor({ onProgress = () => {}, live = false } = {}) {
+  constructor({ onProgress = () => {} } = {}) {
     this.onProgress = onProgress;
-    this.live = live;
     this.result = null;
     this.running = false;
     this.error = null;
@@ -42,39 +41,6 @@ export class Screening {
     this.error = null;
     this.cancelled = false;
 
-    if (!this.live) {
-      this.onProgress({ stage: "screening", fraction: 0.25, sample: true });
-      await new Promise((go) => setTimeout(go, 240));
-      if (this.cancelled) {
-        this.running = false;
-        return null;
-      }
-      this.onProgress({ stage: "screening", fraction: 0.8, sample: true });
-      await new Promise((go) => setTimeout(go, 200));
-      this.running = false;
-      if (this.cancelled) {
-        return null;
-      }
-      const made = sampleResult(fleet, options);
-      this.result = {
-        sample: true,
-        from: made.from.toISOString(),
-        hours: made.hours,
-        alertKm: made.alertKm,
-        catalogue: 18556,
-        pool: 2601,
-        pairs: 258341,
-        fleet: made.craft,
-        encounters: made.encounters,
-        total: made.total,
-        alerts: made.encounters.filter((row) => row.alert).length,
-        histogram: histogram(made.encounters),
-        lanes: 1,
-        ms: 440,
-      };
-      return this.result;
-    }
-
     try {
       this.onProgress({ stage: "catalogue" });
       const catalogue = await this.catalogue();
@@ -104,12 +70,20 @@ export class Screening {
         until: from.getTime() + (index + 1) * span,
       }));
 
+      const sweep = { hours, coarseS, alertKm };
+      if (options.padKm !== undefined) {
+        sweep.padKm = options.padKm;
+      }
+      if (options.keepKm !== undefined) {
+        sweep.keepKm = options.keepKm;
+      }
+
       this.onProgress({ stage: "preparing", lanes });
       const progress = new Array(lanes).fill(0);
       const parts = await Promise.all(
         slices.map((slice) =>
           this.#lane(
-            { fleet: payload, catalogue, options: { hours, coarseS, alertKm, padKm: options.padKm, keepKm: options.keepKm }, slice },
+            { fleet: payload, catalogue, options: sweep, slice },
             (done, total) => {
               progress[slice.index] = total ? done / total : 0;
               this.onProgress({
@@ -142,7 +116,21 @@ export class Screening {
           encounters.push({ ...row, inHours: (new Date(row.at) - from) / 3600000 });
         }
       }
+      for (const row of encounters) {
+        const sigma = combinedSigma(row.mineAgeDays, row.otherAgeDays);
+        row.sigmaAlongKm = sigma.along;
+        row.sigmaCrossKm = sigma.cross;
+        row.pc = collisionProbabilityFast(row.km, sigma.along, sigma.cross);
+        row.act = row.pc >= ACT_ABOVE;
+      }
+
       encounters.sort((a, b) => a.km - b.km);
+
+      const shown = encounters.slice(0, 400);
+      for (const row of shown) {
+        row.pc = collisionProbability(row.km, row.sigmaAlongKm, row.sigmaCrossKm);
+        row.act = row.pc >= ACT_ABOVE;
+      }
 
       this.result = {
         from: from.toISOString(),
@@ -152,9 +140,12 @@ export class Screening {
         pool: Math.max(0, ...parts.map((part) => part.pool ?? 0)),
         pairs: Math.max(0, ...parts.map((part) => part.pairs ?? 0)),
         fleet: payload.map((craft) => ({ id: craft.id, name: craft.name })),
-        encounters: encounters.slice(0, 400),
+        encounters: shown,
         total: encounters.length,
         alerts: encounters.filter((row) => row.alert).length,
+        overThreshold: encounters.filter((row) => row.act).length,
+        worstPc: encounters.reduce((top, row) => Math.max(top, row.pc ?? 0), 0),
+        threshold: ACT_ABOVE,
         histogram: histogram(encounters),
         lanes,
         ms: Math.max(0, ...parts.map((part) => part.ms ?? 0)),

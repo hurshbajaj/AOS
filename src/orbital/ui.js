@@ -25,6 +25,10 @@ const CNS_OUT_MS = 240;
 
 const CHART = { w: 600, h: 150 };
 
+export const SOLVE_TARGETS = [1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9];
+
+const asPc = (pc) => (Number.isFinite(pc) && pc > 0 ? pc.toExponential(1).replace("e-", "e\u2212") : "—");
+
 const CLEAR_MARK = `<svg viewBox="0 0 120 60" aria-hidden="true" focusable="false">
   <line class="screen__none-floor" x1="4" y1="42" x2="116" y2="42"/>
   <circle class="screen__none-dot" cx="18" cy="17" r="1.8"/>
@@ -127,6 +131,8 @@ export class Layers {
     const overlayRow = el("div", "control__row");
     overlayRow.append(this.#chip("Orbits", null, world.filters.orbits, (on) => world.setFilter({ orbits: on })));
     overlayRow.append(this.#chip("Ground", null, world.filters.stations, (on) => world.setFilter({ stations: on })));
+    this.debrisChip = this.#chip("Debris", null, world.filters.debris, (on) => world.setFilter({ debris: on }));
+    overlayRow.append(this.debrisChip);
     overlays.append(overlayRow);
 
     const density = el("div", "control control--wide");
@@ -147,6 +153,27 @@ export class Layers {
     density.append(sliderRow);
 
     root.append(fleets, links, overlays, density);
+  }
+
+  debrisStatus({ state, total, trouble } = {}) {
+    const label = this.debrisChip?.querySelector("span");
+    if (!label) {
+      return;
+    }
+    if (state === "ready") {
+      label.textContent = `Debris ${total.toLocaleString()}`;
+      this.debrisChip.title = "";
+      this.debrisChip.disabled = false;
+      return;
+    }
+    if (state === "failed") {
+      label.textContent = "Debris —";
+      this.debrisChip.title = trouble ?? "The debris environment is unavailable.";
+      this.debrisChip.disabled = true;
+      this.debrisChip.classList.remove("is-on");
+      return;
+    }
+    label.textContent = "Debris …";
   }
 
   #chip(label, colour, active, onToggle) {
@@ -713,7 +740,7 @@ export class Inspector {
     return box;
   }
 
-  showScreening(state, { onBack, onFocus, onRun, onCancel }) {
+  showScreening(state, { onBack, onFocus, onRun, onCancel, onDeselect, onRetarget }) {
     const panel = this.#shell("screening", "Conjunction screening", "");
     panel.classList.add("detail--wide");
     panel.querySelector(".detail__kicker")?.remove();
@@ -738,20 +765,20 @@ export class Inspector {
     }
 
     const r = state.result;
-    if (r.sample) {
-      const flag = el("p", "screen__sample");
-      flag.append(el("span", "screen__pill", "Sample data"), el("span", null, "Representative figures for development. Drop ?screen=sample from the address to screen against the real catalogue."));
-      hold.append(flag);
-    }
     if (!r.encounters.length) {
       hold.append(this.#screenNothing(r));
       return panel;
     }
-    hold.append(this.#screenSummary(r));
     const body = el("div", "screen__body");
-    body.append(this.#screenChart(r), this.#screenList(r, onFocus));
+    const left = el("div", "screen__left");
+    left.append(this.#screenSummary(r), this.#screenChart(r));
+    body.append(
+      left,
+      state.selected
+        ? this.#screenSolver(state, { onDeselect, onRetarget })
+        : this.#screenList(r, onFocus),
+    );
     hold.append(body);
-    hold.append(el("p", "screen__caveat", state.caveat ?? ""));
     return panel;
   }
 
@@ -879,20 +906,29 @@ export class Inspector {
     const x = (hours) => (Math.max(0, Math.min(hours, r.hours)) / r.hours) * CHART.w;
 
     svg.append(node("line", { x1: 0, y1: y(r.alertKm), x2: CHART.w, y2: y(r.alertKm), class: "screen__floor" }));
-    for (let h = 0; h <= r.hours; h += 6) {
+    for (let h = 6; h < r.hours; h += 6) {
       svg.append(node("line", { x1: x(h), y1: 0, x2: x(h), y2: CHART.h, class: "screen__grid" }));
     }
+    const plotted = [];
     for (const row of r.encounters) {
-      svg.append(
-        node("circle", {
-          cx: x(row.inHours),
-          cy: y(row.km),
-          r: row.alert ? 2.6 : 1.5,
-          class: `screen__dot${row.alert ? " is-alert" : ""}`,
-        }),
-      );
+      const dot = node("circle", {
+        cx: x(row.inHours),
+        cy: y(row.km),
+        r: row.alert ? 2.6 : 1.5,
+        class: `screen__dot${row.alert ? " is-alert" : ""}`,
+      });
+      svg.append(dot);
+      plotted.push({ row, dot, cx: x(row.inHours), cy: y(row.km) });
     }
+
+    const rule = node("line", { x1: 0, y1: 0, x2: 0, y2: CHART.h, class: "screen__rule" });
+    rule.style.display = "none";
+    svg.append(rule);
     wrap.append(svg);
+
+    if (plotted.length) {
+      this.#screenHover(wrap, svg, rule, plotted, r);
+    }
 
     const axis = el("div", "screen__axis");
     axis.append(el("span", null, "now"), el("span", null, `+${Math.round(r.hours / 2)} h`), el("span", null, `+${r.hours} h`));
@@ -900,6 +936,189 @@ export class Inspector {
     wrap.append(el("span", "screen__ymark", `${r.alertKm} km`));
     wrap.style.setProperty("--floor", `${(y(r.alertKm) / CHART.h) * 100}%`);
     return wrap;
+  }
+
+  #screenHover(wrap, svg, rule, plotted, r) {
+    const readout = el("div", "screen__read");
+    readout.hidden = true;
+    wrap.append(readout);
+
+    let box = null;
+    let frame = 0;
+    let at = null;
+    let shown = null;
+
+    const forget = () => {
+      box = null;
+    };
+
+    const hide = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      at = null;
+      shown?.dot.classList.remove("is-lit");
+      shown = null;
+      rule.style.display = "none";
+      readout.hidden = true;
+      readout.classList.remove("is-alert");
+      rule.classList.remove("is-alert");
+    };
+
+    const paint = () => {
+      frame = 0;
+      if (!at || !box?.width || !box?.height) {
+        return;
+      }
+      const vx = ((at.x - box.left) / box.width) * CHART.w;
+      const vy = ((at.y - box.top) / box.height) * CHART.h;
+
+      const held = Math.max(0, Math.min(vx, CHART.w));
+      rule.setAttribute("x1", held);
+      rule.setAttribute("x2", held);
+      rule.style.display = "";
+
+      let best = null;
+      let bestGap = Infinity;
+      for (const entry of plotted) {
+        const gap = Math.hypot((entry.cx - vx) * 3, entry.cy - vy);
+        if (gap < bestGap) {
+          bestGap = gap;
+          best = entry;
+        }
+      }
+      if (!best) {
+        return;
+      }
+
+      if (shown !== best) {
+        shown?.dot.classList.remove("is-lit");
+        best.dot.classList.add("is-lit");
+        shown = best;
+
+        readout.replaceChildren(
+          el("span", "screen__read-km", `${best.row.km.toFixed(2)} km`),
+          el("span", "screen__read-pair", `${best.row.mineName} ↔ ${best.row.name}`),
+          el("span", "screen__read-when", `T+${best.row.inHours.toFixed(2)} h`),
+        );
+        if (best.row.pc !== undefined) {
+          const risk = el("span", "screen__read-pc", `Pc ${asPc(best.row.pc)}`);
+          risk.classList.toggle("is-act", Boolean(best.row.act));
+          readout.append(risk);
+        }
+        readout.classList.toggle("is-alert", Boolean(best.row.alert));
+        rule.classList.toggle("is-alert", Boolean(best.row.alert));
+        readout.hidden = false;
+      }
+
+      const left = (held / CHART.w) * box.width;
+      const flip = left > box.width - 132;
+      readout.classList.toggle("is-flipped", flip);
+      if (flip) {
+        readout.style.left = "auto";
+        readout.style.right = `${Math.max(0, box.width - left + 8)}px`;
+      } else {
+        readout.style.right = "auto";
+        readout.style.left = `${left + 8}px`;
+      }
+      readout.style.top = `${Math.max(10, Math.min((vy / CHART.h) * box.height, box.height - 10))}px`;
+    };
+
+    svg.addEventListener("pointerenter", () => {
+      box = svg.getBoundingClientRect();
+    });
+    svg.addEventListener("pointermove", (event) => {
+      box ??= svg.getBoundingClientRect();
+      at = { x: event.clientX, y: event.clientY };
+      if (!frame) {
+        frame = requestAnimationFrame(paint);
+      }
+    });
+    svg.addEventListener("pointerleave", hide);
+    window.addEventListener("resize", forget, { passive: true });
+    window.addEventListener("scroll", forget, { passive: true, capture: true });
+  }
+
+  #screenSolver(state, { onDeselect, onRetarget }) {
+    const row = state.selected;
+    const box = el("div", "screen__solve");
+
+    const back = el("button", "backlink backlink--inline");
+    back.type = "button";
+    back.innerHTML = `${BACK}<span>All encounters</span>`;
+    back.addEventListener("click", () => onDeselect());
+    box.append(back);
+
+    box.append(el("h3", "screen__solve-pair", `${row.mineName} \u2194 ${row.name}`));
+
+    const facts = el("dl", "screen__facts screen__facts--tight");
+    const rows = [
+      ["Miss", `${row.km.toFixed(2)} km`],
+      ["Pc", asPc(row.pc)],
+      ["Lead", `${row.inHours.toFixed(2)} h`],
+      ...(row.relKms ? [["Closing", `${row.relKms.toFixed(2)} km/s`]] : []),
+      ...(row.sigmaAlongKm
+        ? [["Uncertainty", `${row.sigmaAlongKm.toFixed(1)} / ${row.sigmaCrossKm.toFixed(1)} km`]]
+        : []),
+      ...(Number.isFinite(row.mineAgeDays) && Number.isFinite(row.otherAgeDays)
+        ? [["Element age", `${row.mineAgeDays.toFixed(1)} / ${row.otherAgeDays.toFixed(1)} d`]]
+        : []),
+    ];
+    for (const [key, value] of rows) {
+      const cell = el("div", "screen__fact");
+      cell.append(el("dt", null, key), el("dd", null, value));
+      facts.append(cell);
+    }
+    box.append(facts);
+
+    const aim = el("div", "screen__aim");
+    aim.append(el("span", "screen__aim-label", "Bring Pc under"));
+    const choices = el("div", "screen__aim-row");
+    for (const value of SOLVE_TARGETS) {
+      const option = el("button", "screen__aim-opt", asPc(value));
+      option.type = "button";
+      option.classList.toggle("is-on", value === state.target);
+      option.setAttribute("aria-pressed", String(value === state.target));
+      option.addEventListener("click", () => onRetarget(value));
+      choices.append(option);
+    }
+    aim.append(choices);
+    box.append(aim);
+
+    box.append(this.#screenBurn(state.solution));
+    return box;
+  }
+
+  #screenBurn(solution) {
+    const out = el("div", "screen__burn");
+    if (!solution) {
+      out.append(el("p", "screen__solve-why", "Working out the manoeuvre\u2026"));
+      return out;
+    }
+    if (!solution.solved) {
+      out.append(el("p", "screen__solve-why", solution.why ?? "No manoeuvre to propose."));
+      return out;
+    }
+
+    const dv = solution.dvMs < 0.01 ? `${(solution.dvMs * 1000).toFixed(1)} mm/s` : `${(solution.dvMs * 100).toFixed(2)} cm/s`;
+    out.append(el("span", "screen__burn-dv", dv));
+    out.append(el("span", "screen__burn-way", `${solution.direction}, ${(solution.leadSeconds / 3600).toFixed(1)} h before closest approach`));
+
+    const after = el("dl", "screen__facts screen__facts--tight");
+    const rows = [
+      ["Miss becomes", `${solution.missKm.toFixed(2)} km`],
+      ["Pc becomes", asPc(solution.after)],
+      ["Displacement", `${(solution.driftM / 1000).toFixed(2)} km`],
+      ...(solution.budgetFraction !== null && solution.budgetFraction !== undefined
+        ? [["Of its budget", `${(solution.budgetFraction * 100).toFixed(2)}%`]]
+        : []),
+    ];
+    for (const [key, value] of rows) {
+      const cell = el("div", "screen__fact");
+      cell.append(el("dt", null, key), el("dd", null, value));
+      after.append(cell);
+    }
+    out.append(after);
+    return out;
   }
 
   #screenList(r, onFocus) {
@@ -914,7 +1133,14 @@ export class Inspector {
       const left = el("span", "screen__rowstack");
       left.append(el("span", "screen__pair", `${row.mineName} \u2194 ${row.name}`));
       left.append(el("span", "screen__when", `T+${row.inHours.toFixed(2)} h`));
-      line.append(left, el("span", "screen__km", `${row.km.toFixed(2)} km`));
+      const right = el("span", "screen__rowstack screen__rowstack--right");
+      right.append(el("span", "screen__km", `${row.km.toFixed(2)} km`));
+      if (row.pc !== undefined) {
+        const risk = el("span", "screen__pc", `Pc ${asPc(row.pc)}`);
+        risk.classList.toggle("is-act", Boolean(row.act));
+        right.append(risk);
+      }
+      line.append(left, right);
       line.addEventListener("click", () => onFocus(row));
       box.append(line);
     }

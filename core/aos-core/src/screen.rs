@@ -212,7 +212,3 @@ pub fn histogram(encounters: &[Encounter]) -> Vec<(f64, f64, usize)> {
     }
     bins
 }
-
-pub const CAVEAT: &str = "Screened from public two-line elements, which carry no covariance and \
-                          are accurate to roughly a kilometre. These distances say what to look \
-                          at, not what to do.";

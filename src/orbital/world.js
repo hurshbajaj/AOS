@@ -177,6 +177,7 @@ export class World extends EventTarget {
       links: new Set(["isl", "feeder", "nav"]),
       orbits: true,
       stations: true,
+      debris: true,
       density: 0.45,
     };
     this.links = [];

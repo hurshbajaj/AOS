@@ -12,6 +12,7 @@ import { ambient, markHandoff } from "../ambient.js";
 import { HandTracker } from "./hands.js";
 import { Bearings } from "./bearings.js";
 import { fetchFleet, propagator } from "./catalogue.js";
+import { DebrisField } from "./debris.js";
 import { current as currentWeather } from "./spaceweather.js";
 import { forecast, loadModel } from "./forecast.js";
 import { applyLive, describeConditions } from "./live.js";
@@ -21,6 +22,7 @@ import { Library, create as addDocument, remove as dropDocument } from "./docume
 import * as code from "../core/client.js";
 import { CAVEAT } from "./conjunctions.js";
 import { Screening, byCraft } from "./screening.js";
+import { ACT_ABOVE, solveNudge } from "./avoidance.js";
 import { Operator } from "./operator.js";
 import { ROUTES } from "../routes.js";
 import { Loader } from "../ui/loader.js";
@@ -60,6 +62,8 @@ const globe = new Globe($("[data-globe]"), world, {
 const inspector = new Inspector($("[data-panel]"));
 
 const live = { weather: null, forecast: null, model: null };
+
+const debris = new DebrisField();
 
 const library = new Library();
 const operator = new Operator({
@@ -350,7 +354,9 @@ const strip = new HazardStrip($("[data-stack]"), world, {
 });
 
 const controls = $("[data-controls]");
-new Layers(controls, world);
+const layers = new Layers(controls, world);
+debris.onChange = () => layers.debrisStatus(debris.describe());
+layers.debrisStatus(debris.describe());
 
 const savedPip = $("[data-saved]");
 let pipTimer = 0;
@@ -547,11 +553,8 @@ async function showConsoles(message) {
   }
 }
 
-const screening = new Screening({
-  onProgress: (step) => paintScreen(step),
-  live: new URLSearchParams(window.location.search).get("screen") !== "sample",
-});
-const screen = { on: false, state: null, running: false };
+const screening = new Screening({ onProgress: (step) => paintScreen(step) });
+const screen = { on: false, state: null, running: false, selected: null, target: null };
 
 const MODE_MS = 900;
 
@@ -644,21 +647,20 @@ function paintScreen(progress) {
       catalogue: "Fetching the tracked catalogue\u2026",
       fetch: `Fetching ${progress.group}\u2026`,
       preparing: `Reading elements across ${progress.lanes ?? 1} cores\u2026`,
-      screening: progress.sample ? "Building a sample screen\u2026" : "Sweeping the next 24 hours\u2026",
+      screening: "Sweeping the next 24 hours\u2026",
     };
     screen.state = {
       ...screen.state,
       message: map[progress.stage] ?? screen.state?.message,
       fraction: progress.fraction ?? (progress.stage === "screening" ? 0 : null),
-      detail: progress.sample
-        ? "Sample data \u00b7 drop ?screen=sample for the real catalogue"
-        : progress.stage === "screening"
+      detail:
+        progress.stage === "screening"
           ? `${Math.round((progress.fraction ?? 0) * 100)}% \u00b7 ${progress.lanes ?? 1} workers, one per slice of the day`
           : "Public elements from CelesTrak. One download a session.",
     };
   }
   inspector.showScreening(
-    { ...screen.state, caveat: CAVEAT },
+    { ...screen.state, selected: screen.selected, target: screen.target, solution: solveSelected() },
     {
       onBack: () => leaveScreening(),
       onRun: () => runScreen(),
@@ -672,9 +674,49 @@ function paintScreen(progress) {
           globe.select(craft);
           globe.lookAtGeo(craft.latitude, craft.longitude);
         }
+        screen.selected = row;
+        screen.target = defaultTarget(row);
+        paintScreen();
+      },
+      onDeselect: () => {
+        screen.selected = null;
+        screen.target = null;
+        paintScreen();
+      },
+      onRetarget: (value) => {
+        screen.target = value;
+        paintScreen();
       },
     },
   );
+}
+
+function defaultTarget(row) {
+  const pc = row?.pc ?? 0;
+  if (pc >= ACT_ABOVE) {
+    return ACT_ABOVE;
+  }
+  const order = pc > 0 ? Math.floor(Math.log10(pc)) - 1 : -9;
+  return 10 ** Math.max(-9, Math.min(-4, order));
+}
+
+function solveSelected() {
+  const row = screen.selected;
+  if (!row?.missVec || !row?.alongUnit) {
+    return null;
+  }
+  const craft = world.satellites.find((sat) => sat.id === row.mine);
+  const budgetMs =
+    craft && Number.isFinite(craft.deltaVBudget) ? Math.max(0, craft.deltaVBudget - (craft.deltaVSpent ?? 0)) : null;
+  return solveNudge({
+    missVec: row.missVec,
+    alongUnit: row.alongUnit,
+    sigmaAlongKm: row.sigmaAlongKm,
+    sigmaCrossKm: row.sigmaCrossKm,
+    leadSeconds: row.inHours * 3600,
+    threshold: screen.target ?? ACT_ABOVE,
+    budgetMs,
+  });
 }
 
 async function runScreen({ show = true } = {}) {
@@ -694,6 +736,8 @@ async function runScreen({ show = true } = {}) {
     if (!result) {
       return;
     }
+    screen.selected = null;
+    screen.target = null;
     screen.state = { result };
     if (screen.on) {
       globe.markRisk(byCraft(result));
@@ -905,6 +949,7 @@ const boot = chat.boot([
   ["catalogue", "Fetching the orbital catalogue", "is-running"],
   ["weather", "Reading space weather"],
   ["forecast", "Loading the forecast model"],
+  ["debris", "Fetching the debris catalogues"],
 ]);
 
 sybil.probe().then((status) => {
@@ -1126,7 +1171,7 @@ ambient({ mount: $("[data-ambient-mount]") });
   const report = (text, meta) => chat.push("aos", text, meta, { transient: true });
 
   try {
-    const [{ fleet, counts, fetched }, engine] = await Promise.all([fetchFleet(), propagator()]);
+    const [{ fleet, counts }, engine] = await Promise.all([fetchFleet(), propagator()]);
     if (world.adopt({ fleet, propagator: engine })) {
       globe.rebuild();
       strip.render();
@@ -1134,7 +1179,7 @@ ambient({ mount: $("[data-ambient-mount]") });
         .map(([name, count]) => `${count} ${name}`)
         .join(", ");
       report(
-        `Catalogue loaded: ${fleet.length} tracked objects (${breakdown}), propagated with SGP4 from elements issued ${fetched.slice(0, 10)}.`,
+        `Catalogue loaded: ${fleet.length} tracked objects (${breakdown}), propagated with SGP4.`,
         "celestrak · sgp4",
       );
       pushUpdate("system", `${fleet.length} catalogue objects under SGP4`);
@@ -1199,9 +1244,36 @@ ambient({ mount: $("[data-ambient-mount]") });
   }
 })();
 
+(async () => {
+  boot.start("debris");
+  if ((await debris.load()) !== "ready") {
+    boot.fail("debris", "unavailable");
+    chat.push("aos", `The debris environment is not on screen: ${debris.trouble}`, "offline", { transient: true });
+    return;
+  }
+
+  globe.attachDebris(debris);
+  const described = debris.describe();
+  const breakdown = described.clouds
+    .filter((cloud) => cloud.tracked)
+    .map((cloud) => `${cloud.tracked} from ${cloud.label}`)
+    .join(", ");
+  boot.done("debris", `${described.total} fragments`);
+  chat.push(
+    "aos",
+    `Debris environment up: ${described.total} tracked fragments (${breakdown}), propagated with SGP4 off the public catalogue.` +
+      (described.dropped ? ` ${described.dropped} more had no usable solution and are not drawn.` : ""),
+    "celestrak · sgp4",
+    { transient: true },
+  );
+  pushUpdate("debris", `${described.total} tracked fragments under SGP4`);
+})();
+
 globe.onTick = (dt) => {
   opening.reached("frame");
   instance.step(dt, world);
 };
+
+window.addEventListener("pagehide", () => debris.stop());
 
 globe.start();

@@ -145,7 +145,6 @@ ${ISS.line1}
 engine.catalogue(nearby, "test");
 const screened = engine.screen({ hours: 3, alertKm: 50 });
 ok("a screen names the algorithm that produced it", screened.algorithm === "AOS default", screened.algorithm);
-ok("and carries the caveat with the numbers", /no covariance/.test(screened.caveat));
 ok("a co-orbiting object is found", screened.encounters.length > 0, `${screened.encounters.length}`);
 if (screened.encounters.length) {
   const closest = screened.encounters[0];

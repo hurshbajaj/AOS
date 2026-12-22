@@ -1,4 +1,4 @@
-import { CAVEAT, DEFAULTS, guess, histogram, passes, reachable, refine, screen, screenMany, shell } from "../src/orbital/conjunctions.js";
+import { CAVEAT, DEFAULTS, guess, histogram, passes, reachable, refine, screen, screenMany, settings, shell } from "../src/orbital/conjunctions.js";
 import { byCraft, risk } from "../src/orbital/screening.js";
 
 let failures = 0;
@@ -158,6 +158,48 @@ const epoch = new Date(0);
   ok("the caveat says it carries no covariance", /covariance/.test(CAVEAT));
   ok("and that it says what to look at, not what to do", /what to look at/.test(CAVEAT));
   ok("the defaults are the ones the panel shows", DEFAULTS.hours === 24 && DEFAULTS.alertKm === 10);
+}
+
+{
+  const band = { periKm: 6800, apoKm: 7000 };
+  const mine = { id: "mine", name: "AOS-1", ...band };
+  const other = { id: "other", name: "DEB-1", ...band };
+
+  const start = new Date("2026-12-22T00:00:00Z");
+  const closest = start.getTime() + 3600 * 1000;
+  const propagate = (object, when) =>
+    object.id === "mine"
+      ? { x: 0, y: 0, z: 0 }
+      : { x: (when.getTime() - closest) / 1000, y: 5, z: 0 };
+
+  const run = (options) =>
+    screenMany([mine], [other], propagate, {
+      hours: 2,
+      coarseS: 90,
+      alertKm: 10,
+      from: start,
+      until: new Date(start.getTime() + 2 * 3600 * 1000),
+      ...options,
+    });
+
+  const clean = run({});
+  ok("a pass inside the keep radius is found", clean.encounters.length === 1, `${clean.encounters.length} encounters`);
+  ok("at the miss distance it was given", Math.abs(clean.encounters[0].km - 5) < 0.01, `${clean.encounters[0]?.km.toFixed(3)} km`);
+  ok("and flagged, being inside the alert radius", clean.encounters[0].alert === true);
+
+  const undef = run({ padKm: undefined, keepKm: undefined });
+  ok(
+    "an undefined keepKm does not silence the sweep",
+    undef.encounters.length === clean.encounters.length,
+    `${undef.encounters.length} encounters, pairs ${undef.pairs}`,
+  );
+  ok("an undefined alertKm does not unflag every approach", run({ alertKm: undefined }).encounters[0].alert === true);
+  ok("pairs were never the problem", clean.pairs === 1 && undef.pairs === 1);
+
+  ok("settings keeps a default when the key is absent", settings({}).keepKm === DEFAULTS.keepKm);
+  ok("keeps it when the key is present but undefined", settings({ keepKm: undefined }).keepKm === DEFAULTS.keepKm);
+  ok("and still lets a real value through", settings({ keepKm: 7 }).keepKm === 7);
+  ok("including a falsy one", settings({ keepKm: 0 }).keepKm === 0);
 }
 
 console.log(failures ? `\n${failures} failed` : "\nall green");

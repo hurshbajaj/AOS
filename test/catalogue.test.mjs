@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { parseTle, propagateAt, sample } from "../src/orbital/catalogue.js";
+import { ELEMENT_AGE, elementAges, epochOf, parseTle, propagateAt, sample } from "../src/orbital/catalogue.js";
 
 let failures = 0;
 const ok = (label, pass, detail = "") => {
@@ -80,6 +80,30 @@ if (!existsSync(LOCAL)) {
   );
   const far = propagateAt({ satrec: broken }, new Date("2026-11-04T00:00:00Z"), engine);
   ok("a long-dead element set does not produce a plausible position", far === null || far.altitudeKm > 100 || far.altitudeKm < 0, far ? `${far.altitudeKm.toFixed(0)} km` : "null");
+}
+
+{
+  const day = 86400000;
+  const now = Date.UTC(2026, 11, 22);
+  const at = (days) => ({ epoch: new Date(now - days * day) });
+
+  ok("no epochs at all reads as nothing to report", elementAges([], now) === null);
+
+  const fresh = elementAges([at(0.2), at(0.5), at(0.9)], now);
+  ok("the median is the middle element's age", Math.abs(fresh.median - 0.5) < 1e-9, String(fresh.median));
+  ok("the oldest is the oldest", Math.abs(fresh.oldest - 0.9) < 1e-9);
+  ok("fresh elements grade good", fresh.grade === "good");
+
+  const ageing = elementAges([at(4), at(5), at(6)], now);
+  ok("elements past the good band grade degrading", ageing.grade === "degrading", ageing.grade);
+
+  const stale = elementAges([at(40), at(42), at(44)], now);
+  ok("six-week-old elements grade poor", stale.grade === "poor", stale.grade);
+
+  ok("the bands are the ones SGP4 justifies", ELEMENT_AGE.good === 3 && ELEMENT_AGE.degrading === 7);
+
+  const jd = 2440587.5 + 20000;
+  ok("an epoch comes back as the instant the elements name", epochOf({ jdsatepoch: jd }).getTime() === 20000 * day);
 }
 
 console.log(failures ? `\n${failures} failing` : "\nall green");

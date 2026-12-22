@@ -130,6 +130,41 @@ const CATALOGUE_GROUPS = new Set([
   "cosmos-2251-debris", "fengyun-1c-debris", "iridium-33-debris", "cosmos-1408-debris",
 ]);
 
+const CATALOGUE_TRIES = 3;
+const CATALOGUE_BACKOFF_MS = 1500;
+
+const pause = (ms) => new Promise((go) => setTimeout(go, ms));
+
+async function fromCelesTrak(group) {
+  let last = null;
+  for (let attempt = 0; attempt < CATALOGUE_TRIES; attempt += 1) {
+    if (attempt) {
+      await pause(CATALOGUE_BACKOFF_MS * 2 ** (attempt - 1));
+    }
+    try {
+      const fresh = await fetch(`${CATALOGUE_SOURCE}?GROUP=${group}&FORMAT=tle`, {
+        signal: AbortSignal.timeout(25000),
+        headers: { accept: "text/plain", "user-agent": "AOS/0.1 (orbital console; contact via github.com/hurshbajaj/AOS)" },
+      });
+      if (fresh.ok) {
+        const text = await fresh.text();
+        if (text.includes("\n1 ")) {
+          return { text };
+        }
+        last = "CelesTrak answered 200 with nothing that parses as elements";
+        continue;
+      }
+      last = `CelesTrak answered ${fresh.status}`;
+      if (![403, 408, 429, 500, 502, 503, 504].includes(fresh.status)) {
+        break;
+      }
+    } catch (error) {
+      last = error.message;
+    }
+  }
+  return { error: last ?? "CelesTrak could not be reached" };
+}
+
 async function catalogue(request, response, group) {
   if (!CATALOGUE_GROUPS.has(group)) {
     json(response, 404, { error: "No such catalogue group." });
@@ -146,26 +181,20 @@ async function catalogue(request, response, group) {
     return;
   }
 
-  try {
-    const fresh = await fetch(`${CATALOGUE_SOURCE}?GROUP=${group}&FORMAT=tle`, { signal: AbortSignal.timeout(25000) });
-    const text = fresh.ok ? await fresh.text() : null;
-    if (text && text.includes("\n1 ")) {
-      await mkdir(CATALOGUE_DIR, { recursive: true });
-      await writeFile(file, text);
-      response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache", "X-Catalogue-Age": "0" }).end(text);
-      return;
-    }
-    if (!held) {
-      throw new Error(`CelesTrak answered ${fresh.status}`);
-    }
-    console.log(`[aos] ${group}: CelesTrak said ${fresh.status}, serving the copy from ${Math.round(age / 60000)} min ago`);
-  } catch (error) {
-    if (!held) {
-      json(response, 502, { error: `Could not reach the catalogue: ${error.message}` });
-      return;
-    }
-    console.log(`[aos] ${group}: ${error.message}, serving the copy from ${Math.round(age / 60000)} min ago`);
+  const { text, error } = await fromCelesTrak(group);
+  if (text) {
+    await mkdir(CATALOGUE_DIR, { recursive: true });
+    await writeFile(file, text);
+    response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache", "X-Catalogue-Age": "0" }).end(text);
+    return;
   }
+  if (!held) {
+    json(response, 502, { error: `Could not reach the catalogue: ${error}` });
+    return;
+  }
+  console.log(
+    `[aos] ${group}: ${error} after ${CATALOGUE_TRIES} tries, serving the copy from ${Math.round(age / 60000)} min ago`,
+  );
   response
     .writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache", "X-Catalogue-Age": String(Math.round(age / 1000)) })
     .end(held);

@@ -700,7 +700,6 @@ fn run_screen(engine: &mut Engine, hours: f64, alert_km: f64, from_ms: f64, unti
     out.field_num("from", result.from.unix_ms());
     out.field_num("hours", result.hours);
     out.field_int("fleet", fleet.len() as i64);
-    out.field_str("caveat", crate::screen::CAVEAT);
     out.key("encounters").array();
     for encounter in &result.encounters {
         out.object();

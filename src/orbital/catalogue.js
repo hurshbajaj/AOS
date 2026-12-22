@@ -39,6 +39,33 @@ export function parseTle(text) {
   return sets;
 }
 
+export const ELEMENT_AGE = { good: 3, degrading: 7, poor: 14 };
+
+export const epochOf = (satrec) => new Date((satrec.jdsatepoch - 2440587.5) * 86400000);
+
+export function elementAges(fleet, now = Date.now()) {
+  const days = [];
+  for (const craft of fleet) {
+    if (craft.epoch) {
+      days.push((now - craft.epoch.getTime()) / 86400000);
+    }
+  }
+  if (!days.length) {
+    return null;
+  }
+  days.sort((a, b) => a - b);
+  const at = (p) => days[Math.min(days.length - 1, Math.floor(days.length * p))];
+  const median = at(0.5);
+  return {
+    n: days.length,
+    median,
+    p95: at(0.95),
+    oldest: days[days.length - 1],
+    newest: days[0],
+    grade: median <= ELEMENT_AGE.good ? "good" : median <= ELEMENT_AGE.degrading ? "degrading" : "poor",
+  };
+}
+
 export function sample(items, limit) {
   if (items.length <= limit) {
     return items;
@@ -102,6 +129,7 @@ export async function fetchFleet() {
         id: `${spec.constellation}-${noradId}`,
         noradId,
         name: set.name,
+        epoch: epochOf(satrec),
         constellation: spec.constellation,
         satrec,
         tle: [set.one, set.two],
@@ -123,7 +151,31 @@ export async function fetchFleet() {
   if (!fleet.length) {
     throw new Error("no usable elements");
   }
-  return { fleet, counts, fetched: new Date().toISOString() };
+  return { fleet, counts, fetched: new Date().toISOString(), ages: elementAges(fleet) };
+}
+
+export const DEBRIS_CLOUDS = [
+  { group: "fengyun-1c-debris", label: "Fengyun-1C", event: "2007 anti-satellite test", colour: "#c96a6a" },
+  { group: "cosmos-2251-debris", label: "Cosmos 2251", event: "2009 collision with Iridium 33", colour: "#c9a06a" },
+  { group: "iridium-33-debris", label: "Iridium 33", event: "2009 collision with Cosmos 2251", colour: "#8fa8c9" },
+];
+
+export async function fetchDebris(onProgress = () => {}) {
+  const objects = [];
+  const clouds = [];
+  for (const spec of DEBRIS_CLOUDS) {
+    onProgress({ group: spec.label });
+    const sets = await fetchGroup(spec.group).catch(() => null);
+    if (!sets?.length) {
+      clouds.push({ ...spec, n: 0, ok: false });
+      continue;
+    }
+    for (const set of sets) {
+      objects.push({ name: set.name, tle: [set.one, set.two], group: spec.group });
+    }
+    clouds.push({ ...spec, n: sets.length, ok: true });
+  }
+  return { objects, clouds };
 }
 
 export const SCREENING_GROUPS = [

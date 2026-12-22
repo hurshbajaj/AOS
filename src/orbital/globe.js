@@ -2,6 +2,8 @@ import * as THREE from "https://esm.sh/three@0.169.0";
 import { OrbitControls } from "https://esm.sh/three@0.169.0/examples/jsm/controls/OrbitControls.js";
 import { CONSTELLATIONS, SUN_DIRECTION, sceneRadius } from "./data.js";
 import { geodetic } from "./world.js";
+import { geocentric, rotateOnto } from "./ephemeris.js";
+import { activeShower, radiantDirection, radiantLabel } from "./showers.js";
 
 export const SUN = new THREE.Vector3(SUN_DIRECTION.x, SUN_DIRECTION.y, SUN_DIRECTION.z);
 
@@ -50,8 +52,19 @@ function starfield(count = 2600) {
 }
 
 class Meteors {
-  constructor(count = 7) {
+  constructor(count = 7, when = new Date()) {
     this.count = count;
+    this.shower = activeShower(when);
+    this.radiant = null;
+    if (this.shower) {
+      const sky = geocentric(when);
+      const aimed = rotateOnto(sky.sun.direction, { x: SUN.x, y: SUN.y, z: SUN.z }, radiantDirection(this.shower));
+      this.radiant = new THREE.Vector3(aimed.x, aimed.y, aimed.z).normalize();
+      console.log(
+        `[aos] meteors: ${this.shower.name} are running — radiant ${radiantLabel(this.shower)}, ` +
+          `${Math.round(this.shower.rate)} an hour at the zenith. The streaks follow it.`,
+      );
+    }
     this.streaks = Array.from({ length: count }, () => this.#spawn(Math.random() * -14));
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 6), 3));
@@ -68,9 +81,7 @@ class Meteors {
     const phi = Math.acos(Math.random() * 2 - 1);
     const r = 38 + Math.random() * 22;
     const origin = new THREE.Vector3(r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(theta));
-    const drift = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
-      .normalize()
-      .multiplyScalar(14 + Math.random() * 16);
+    const drift = this.#heading(origin).multiplyScalar(14 + Math.random() * 16);
     return {
       origin,
       drift,
@@ -79,6 +90,17 @@ class Meteors {
       span: 1.1 + Math.random() * 1.5,
       wait: 2 + Math.random() * 11,
     };
+  }
+
+  #heading(origin) {
+    const any = () => new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+    if (!this.radiant) {
+      return any();
+    }
+    const out = origin.clone().normalize();
+    const away = out.clone().sub(this.radiant);
+    away.addScaledVector(out, -away.dot(out));
+    return away.lengthSq() > 1e-6 ? away.normalize() : any();
   }
 
   update(dt) {
@@ -340,6 +362,63 @@ export class Globe {
     this.scene.add(this.riskLayer);
     this.riskRings = [];
     this.risky = new Map();
+  }
+
+  attachDebris(field) {
+    this.debris = field;
+    if (!this.debrisLayer) {
+      this.debrisLayer = new THREE.Group();
+      this.scene.add(this.debrisLayer);
+    }
+    for (const child of [...this.debrisLayer.children]) {
+      child.geometry.dispose();
+      child.material.dispose();
+      this.debrisLayer.remove(child);
+    }
+    this.debrisClouds = [];
+
+    const sprite = discTexture();
+    for (const cloud of field.describe().clouds) {
+      if (!cloud.tracked) {
+        continue;
+      }
+      const positions = new Float32Array(cloud.tracked * 3);
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      geometry.setDrawRange(0, 0);
+      const points = new THREE.Points(
+        geometry,
+        new THREE.PointsMaterial({
+          size: 0.022,
+          map: sprite,
+          color: new THREE.Color(cloud.colour),
+          transparent: true,
+          opacity: 0.7,
+          depthWrite: false,
+          sizeAttenuation: true,
+        }),
+      );
+      points.frustumCulled = false;
+      this.debrisLayer.add(points);
+      this.debrisClouds.push({ group: cloud.group, points, positions });
+    }
+  }
+
+  #drawDebris() {
+    if (!this.debris?.ready || !this.debrisClouds?.length) {
+      return;
+    }
+    const show = this.world.filters.debris;
+    this.debrisLayer.visible = show;
+    if (!show) {
+      return;
+    }
+    this.debris.follow(this.world);
+    for (const cloud of this.debrisClouds) {
+      const drawn = this.debris.paint(cloud.group, this.world.time, cloud.positions);
+      cloud.points.geometry.setDrawRange(0, drawn);
+      cloud.points.geometry.attributes.position.needsUpdate = true;
+    }
   }
 
   focusConjunctions(on) {
@@ -606,6 +685,7 @@ export class Globe {
     this.stationPoints.geometry.attributes.color.needsUpdate = true;
     this.stationPoints.visible = this.world.filters.stations;
 
+    this.#drawDebris();
     this.#drawLinks();
     this.syncHazards();
 

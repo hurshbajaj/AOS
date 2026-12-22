@@ -155,8 +155,10 @@ export function install() {
     }
   };
   globalThis.requestAnimationFrame = (fn) => { pending.set(++timer, () => fn(0)); return timer; };
+  globalThis.cancelAnimationFrame = (id) => { pending.delete(id); };
   globalThis.setTimeout = (fn) => { pending.set(++timer, fn); return timer; };
   globalThis.setInterval = () => 0;
   globalThis.clearTimeout = (id) => { pending.delete(id); };
+  globalThis.window ??= { addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
   globalThis.flush = flush;
 }

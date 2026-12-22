@@ -1,4 +1,5 @@
 import { screenMany, shell } from "./conjunctions.js";
+import { epochOf } from "./catalogue.js";
 
 const SATELLITE = "https://esm.sh/satellite.js@5.0.0";
 let sgp4 = null;
@@ -20,6 +21,7 @@ function prepare(twoline2satrec, { name, tle, group, id }) {
     name: name || `NORAD ${satrec.satnum}`,
     group,
     satrec,
+    epoch: epochOf(satrec),
     ...shell(satrec),
   };
 }

@@ -9,6 +9,16 @@ export const DEFAULTS = {
   alertKm: 10,
 };
 
+export function settings(options = {}) {
+  const out = { ...DEFAULTS };
+  for (const [key, value] of Object.entries(options)) {
+    if (value !== undefined) {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
 export function shell(satrec) {
   const n = satrec.no / 60;
   const a = Math.cbrt(MU / (n * n));
@@ -98,7 +108,7 @@ export function refine(mine, other, around, propagate, { windowS = DEFAULTS.coar
 }
 
 export function screen(mine, catalogue, propagate, options = {}) {
-  const { hours, coarseS, padKm, keepKm, alertKm } = { ...DEFAULTS, ...options };
+  const { hours, coarseS, padKm, keepKm, alertKm } = settings(options);
   const from = options.from ?? new Date();
   const pool = reachable(mine, catalogue, padKm);
 
@@ -131,8 +141,50 @@ export function screen(mine, catalogue, propagate, options = {}) {
   return { mine: mine.id, screened: pool.length, catalogue: catalogue.length, encounters, from: from.toISOString(), hours };
 }
 
+const ageAt = (object, from) =>
+  object.epoch ? (from.getTime() - object.epoch.getTime()) / 86400000 : null;
+
+export function encounterGeometry(craft, other, at, propagate, stepS = 1) {
+  const here = propagate(craft, at);
+  const theirs = propagate(other, at);
+  if (!here || !theirs) {
+    return {};
+  }
+  const back = propagate(craft, new Date(at.getTime() - stepS * 1000));
+  const ahead = propagate(craft, new Date(at.getTime() + stepS * 1000));
+  const missVec = { x: theirs.x - here.x, y: theirs.y - here.y, z: theirs.z - here.z };
+  if (!back || !ahead) {
+    return { missVec };
+  }
+  const v = {
+    x: (ahead.x - back.x) / (2 * stepS),
+    y: (ahead.y - back.y) / (2 * stepS),
+    z: (ahead.z - back.z) / (2 * stepS),
+  };
+  const speed = Math.hypot(v.x, v.y, v.z);
+  if (!(speed > 0)) {
+    return { missVec };
+  }
+  const theirsBack = propagate(other, new Date(at.getTime() - stepS * 1000));
+  const theirsAhead = propagate(other, new Date(at.getTime() + stepS * 1000));
+  const relKms =
+    theirsBack && theirsAhead
+      ? Math.hypot(
+          (theirsAhead.x - theirsBack.x) / (2 * stepS) - v.x,
+          (theirsAhead.y - theirsBack.y) / (2 * stepS) - v.y,
+          (theirsAhead.z - theirsBack.z) / (2 * stepS) - v.z,
+        )
+      : null;
+  return {
+    missVec,
+    alongUnit: { x: v.x / speed, y: v.y / speed, z: v.z / speed },
+    speedKms: speed,
+    relKms,
+  };
+}
+
 export function screenMany(fleet, catalogue, propagate, options = {}) {
-  const { hours, coarseS, padKm, keepKm, alertKm } = { ...DEFAULTS, ...options };
+  const { hours, coarseS, padKm, keepKm, alertKm } = settings(options);
   const from = options.from ?? new Date();
   const until = options.until ?? new Date(from.getTime() + hours * 3600 * 1000);
   const onStep = options.onStep;
@@ -232,6 +284,9 @@ export function screenMany(fleet, catalogue, propagate, options = {}) {
         at: best.at.toISOString(),
         inHours: (best.at - from) / 3600000,
         alert: best.km <= alertKm,
+        ...encounterGeometry(craft, other, best.at, propagate),
+        mineAgeDays: ageAt(craft, from),
+        otherAgeDays: ageAt(other, from),
       });
     }
   }
