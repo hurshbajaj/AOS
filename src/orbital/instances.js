@@ -159,6 +159,11 @@ export function saver({ onWrite, onDirty } = {}) {
       settle(id);
     },
 
+    clear() {
+      queued = null;
+      settle(null);
+    },
+
     save(id, state) {
       if (id) {
         queued = { id, state };

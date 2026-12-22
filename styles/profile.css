@@ -2051,36 +2051,6 @@
   border-bottom-width: 0;
 }
 
-.ink__word {
-  display: inline-block;
-  white-space: nowrap;
-}
-
-.ink {
-  display: inline-block;
-  white-space: pre;
-  opacity: 0;
-  filter: blur(3px);
-  transform: translateY(2px);
-  animation: ink-in 300ms var(--ease-out) forwards;
-  animation-delay: calc(var(--i) * 14ms);
-}
-
-@keyframes ink-in {
-  to {
-    opacity: 1;
-    filter: blur(0);
-    transform: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ink {
-    animation-delay: 0ms;
-    animation-duration: 120ms;
-  }
-}
-
 .form__foot .form__notice {
   padding-top: 3px;
 }

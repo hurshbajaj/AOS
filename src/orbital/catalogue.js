@@ -103,6 +103,8 @@ async function fetchGroup(group) {
   }
 }
 
+export const catalogueGroup = (group) => fetchGroup(group);
+
 export async function fetchFleet() {
   const { twoline2satrec } = await load();
   const fleet = [];

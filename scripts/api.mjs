@@ -50,6 +50,7 @@ const SCRIPT = { name: 64, source: FORGE.sourceBytes, manifest: 8 * 1024, max: F
 const dependencyNames = (manifest) => dependenciesFrom(manifest).deps.map((d) => d.name);
 
 const DOCUMENT = { name: 80, body: 48 * 1024, max: 16, total: 192 * 1024 };
+const SITES = { max: 60, bytes: 24 * 1024 };
 
 const KINDS = new Set(["text", "markdown", "csv", "json", "tle"]);
 
@@ -140,15 +141,14 @@ export class Accounts {
   }
 
   #seedConsole(user) {
-    const team = orgKey(user.org);
-    if (this.q.countInstances.get(team).n > 0) {
+    if (this.q.countInstances.get(orgKey(user.org)).n > 0) {
       return;
     }
     const now = new Date().toISOString();
     this.q.insertInstance.run(
       `cns_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
       user.id,
-      team,
+      orgKey(user.org),
       "Main console",
       "Everything in play right now.",
       "{}",
@@ -289,6 +289,10 @@ export class Accounts {
           return await this.#addEmail(request, response);
         case "POST profile/email/remove":
           return this.#dropEmail(request, response);
+        case "GET profile/sites":
+          return this.#readSites(request, response);
+        case "POST profile/sites":
+          return await this.#saveSites(request, response);
         case "POST activity":
           return await this.#record(request, response);
         case "GET activity":
@@ -572,6 +576,34 @@ export class Accounts {
     return true;
   }
 
+  #readSites(request, response) {
+    const user = this.session(request);
+    if (!user) {
+      json(response, 401, { error: "Sign in first." });
+      return true;
+    }
+    json(response, 200, { sites: safeParse(this.q.sitesOf.get(orgKey(user.org))?.sites || "[]") ?? [] });
+    return true;
+  }
+
+  async #saveSites(request, response) {
+    const user = this.session(request);
+    if (!user) {
+      json(response, 401, { error: "Sign in first." });
+      return true;
+    }
+    const body = await readJson(request);
+    const sites = Array.isArray(body.sites) ? body.sites.slice(0, SITES.max) : [];
+    const text = JSON.stringify(sites);
+    if (text.length > SITES.bytes) {
+      json(response, 413, { error: "That is more ground segment than one organisation will hold." });
+      return true;
+    }
+    this.q.saveSites.run(orgKey(user.org), text, new Date().toISOString());
+    json(response, 200, { sites });
+    return true;
+  }
+
   async #changePassword(request, response) {
     const user = this.session(request);
     if (!user) {
@@ -678,7 +710,7 @@ export class Accounts {
       json(response, 401, { error: "Sign in first." });
       return true;
     }
-    const team = orgKey(user.org);
+    const owner = orgKey(user.org);
     const shape = (row) => ({
       id: row.id,
       name: row.name,
@@ -689,11 +721,11 @@ export class Accounts {
       updated: row.updated_at,
       ...(row.body === undefined ? {} : { body: row.body }),
     });
-    const list = () => this.q.documents.all(team).map(shape);
+    const list = () => this.q.documents.all(owner).map(shape);
 
     if (request.method === "GET") {
       if (id) {
-        const row = this.q.document.get(id, team);
+        const row = this.q.document.get(id, owner);
         if (!row) {
           json(response, 404, { error: "No such document." });
           return true;
@@ -711,7 +743,7 @@ export class Accounts {
     }
 
     if (verb === "delete") {
-      this.q.dropDocument.run(id, team);
+      this.q.dropDocument.run(id, owner);
       json(response, 200, { documents: list() });
       return true;
     }
@@ -736,38 +768,38 @@ export class Accounts {
     }
     const kind = KINDS.has(body.kind) ? body.kind : kindOf(name);
 
-    const clash = this.q.documentByName.get(team, name);
+    const clash = this.q.documentByName.get(owner, name);
     if (clash && clash.id !== id) {
-      json(response, 409, { errors: { name: "Your team already has one by that name." } });
+      json(response, 409, { errors: { name: "You already have one by that name." } });
       return true;
     }
 
     const now = new Date().toISOString();
     if (id) {
-      if (!this.q.document.get(id, team)) {
+      if (!this.q.document.get(id, owner)) {
         json(response, 404, { error: "No such document." });
         return true;
       }
-      this.q.updateDocument.run(name, kind, text, bytes, now, id, team);
-      json(response, 200, { document: shape(this.q.document.get(id, team)), documents: list() });
+      this.q.updateDocument.run(name, kind, text, bytes, now, id, owner);
+      json(response, 200, { document: shape(this.q.document.get(id, owner)), documents: list() });
       return true;
     }
 
-    const tally = this.q.countDocuments.get(team);
+    const tally = this.q.countDocuments.get(owner);
     if (tally.n >= DOCUMENT.max) {
       json(response, 409, { error: `That is ${DOCUMENT.max} documents, which is the limit. Remove one first.` });
       return true;
     }
     if (tally.total + bytes > DOCUMENT.total) {
       json(response, 409, {
-        error: `Your team is at ${Math.round(DOCUMENT.total / 1024)}KB of documents, which is the limit. Remove something first.`,
+        error: `You are at ${Math.round(DOCUMENT.total / 1024)}KB of documents, which is the limit. Remove something first.`,
       });
       return true;
     }
 
     const fresh = `doc_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
-    this.q.insertDocument.run(fresh, user.id, team, name, kind, text, bytes, now, now);
-    json(response, 201, { document: shape(this.q.document.get(fresh, team)), documents: list() });
+    this.q.insertDocument.run(fresh, user.id, orgKey(user.org), name, kind, text, bytes, now, now);
+    json(response, 201, { document: shape(this.q.document.get(fresh, owner)), documents: list() });
     return true;
   }
 
@@ -777,7 +809,7 @@ export class Accounts {
       json(response, 401, { error: "Sign in first." });
       return true;
     }
-    const team = orgKey(user.org);
+    const owner = orgKey(user.org);
     const shape = (row) => ({
       id: row.id,
       name: row.name,
@@ -787,11 +819,11 @@ export class Accounts {
       created: row.created_at,
       updated: row.updated_at,
     });
-    const list = () => this.q.instances.all(team).map(shape);
+    const list = () => this.q.instances.all(owner).map(shape);
 
     if (request.method === "GET") {
       if (id) {
-        const row = this.q.instance.get(id, team);
+        const row = this.q.instance.get(id, owner);
         if (!row) {
           json(response, 404, { error: "No such console." });
           return true;
@@ -811,7 +843,7 @@ export class Accounts {
     const now = new Date().toISOString();
 
     if (verb === "delete") {
-      this.q.dropInstance.run(id, team);
+      this.q.dropInstance.run(id, owner);
       json(response, 200, { instances: list() });
       return true;
     }
@@ -830,7 +862,7 @@ export class Accounts {
     }
 
     if (!id) {
-      if (this.q.countInstances.get(team).n >= INSTANCE.max) {
+      if (this.q.countInstances.get(owner).n >= INSTANCE.max) {
         json(response, 409, { error: `That is ${INSTANCE.max} consoles. Delete one first.` });
         return true;
       }
@@ -839,12 +871,12 @@ export class Accounts {
         return true;
       }
       const made = `cns_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
-      this.q.insertInstance.run(made, user.id, team, name, note || null, state ?? "{}", now, now);
-      json(response, 201, { instance: shape(this.q.instance.get(made, team)), instances: list() });
+      this.q.insertInstance.run(made, user.id, orgKey(user.org), name, note || null, state ?? "{}", now, now);
+      json(response, 201, { instance: shape(this.q.instance.get(made, owner)), instances: list() });
       return true;
     }
 
-    if (!this.q.instance.get(id, team)) {
+    if (!this.q.instance.get(id, owner)) {
       json(response, 404, { error: "No such console." });
       return true;
     }
@@ -853,12 +885,12 @@ export class Accounts {
         json(response, 422, { errors: { name: "A name is needed." } });
         return true;
       }
-      this.q.renameInstance.run(name, note || null, now, id, team);
+      this.q.renameInstance.run(name, note || null, now, id, owner);
     }
     if (state !== undefined) {
-      this.q.saveInstance.run(state, now, id, team);
+      this.q.saveInstance.run(state, now, id, owner);
     }
-    json(response, 200, { instance: shape(this.q.instance.get(id, team)), instances: list() });
+    json(response, 200, { instance: shape(this.q.instance.get(id, owner)), instances: list() });
     return true;
   }
 
@@ -868,9 +900,9 @@ export class Accounts {
       json(response, 401, { error: "Sign in first." });
       return true;
     }
-    const team = orgKey(user.org);
-    const owner = this.q.instance.get(instance, team);
-    if (!owner) {
+    const owner = orgKey(user.org);
+    const held = this.q.instance.get(instance, owner);
+    if (!held) {
       json(response, 404, { error: "No such console." });
       return true;
     }
@@ -888,7 +920,7 @@ export class Accounts {
     });
     const list = () => this.q.scripts.all(instance).map(shape);
     const bundle = () => {
-      const row = this.q.bundle.get(instance, team);
+      const row = this.q.bundle.get(instance, owner);
       return {
         status: row?.bundle_status ?? "none",
         bytes: row?.bundle_bytes ?? 0,
@@ -910,7 +942,7 @@ export class Accounts {
       const path = join(BUNDLES, `${instance}.wasm`);
       const bytes = await readFile(path).catch(() => null);
       if (!bytes) {
-        this.q.setBundle.run("none", 0, null, "[]", instance, team);
+        this.q.setBundle.run("none", 0, null, "[]", instance, owner);
         json(response, 409, { error: "The bundle is gone from disk. Build it again." });
         return true;
       }
@@ -933,7 +965,7 @@ export class Accounts {
       const scripts = this.q.buildableScripts.all(instance);
       if (!scripts.length) {
         const had = bundle().status !== "none";
-        this.q.setBundle.run("none", 0, null, "[]", instance, team);
+        this.q.setBundle.run("none", 0, null, "[]", instance, owner);
         await unlink(join(BUNDLES, `${instance}.wasm`)).catch(() => {});
         json(response, 200, {
           bundle: bundle(),
@@ -945,7 +977,7 @@ export class Accounts {
         return true;
       }
       const now = new Date().toISOString();
-      this.q.setBundle.run("building", 0, now, "[]", instance, team);
+      this.q.setBundle.run("building", 0, now, "[]", instance, owner);
       const result = await this.forge.build({ id: instance }, scripts);
       const log = JSON.stringify(result.diagnostics ?? []).slice(0, 64 * 1024);
       this.q.setBundle.run(
@@ -954,7 +986,7 @@ export class Accounts {
         new Date().toISOString(),
         log,
         instance,
-        team,
+        owner,
       );
       json(response, result.ok ? 200 : 422, {
         bundle: bundle(),

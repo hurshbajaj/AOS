@@ -45,6 +45,8 @@ const PAGES = new Map([
   ["/profile", "/profile.html"],
   ["/core", "/core.html"],
   ["/device", "/device.html"],
+  ["/docs", "/docs.html"],
+  ["/passes", "/passes.html"],
 ]);
 
 const MOVED = new Map([
@@ -53,6 +55,8 @@ const MOVED = new Map([
   ["/profile.html", "/profile"],
   ["/core.html", "/core"],
   ["/device.html", "/device"],
+  ["/docs.html", "/docs"],
+  ["/passes.html", "/passes"],
 ]);
 
 const tidy = (pathname) => pathname.replace(/\/+$/, "") || "/";
@@ -66,7 +70,7 @@ async function resolveFile(pathname) {
   if (info?.isDirectory()) {
     return resolveFile(join(pathname, "index.html"));
   }
-  return info ? { path: target, size: info.size } : null;
+  return info ? { path: target, size: info.size, at: info.mtimeMs } : null;
 }
 
 const json = (response, status, body) =>
@@ -259,6 +263,28 @@ function summarise(text) {
   return lines.join(" ").slice(0, 300);
 }
 
+async function crateSource(response) {
+  const out = { version: null, files: [], examples: [] };
+  try {
+    const manifest = await readFile(new URL("../core/aos-sim/Cargo.toml", import.meta.url), "utf8");
+    out.version = /^version\s*=\s*"([^"]+)"/m.exec(manifest)?.[1] ?? null;
+  } catch {
+  }
+  for (const name of (await readdir(REFERENCE["aos-sim"].dir)).sort()) {
+    if (!name.endsWith(".rs")) {
+      continue;
+    }
+    out.files.push({ name, text: await readFile(new URL(name, REFERENCE["aos-sim"].dir), "utf8") });
+  }
+  for (const name of (await readdir(REFERENCE.examples.dir)).sort()) {
+    if (!name.endsWith(".rs")) {
+      continue;
+    }
+    out.examples.push({ name, text: await readFile(new URL(name, REFERENCE.examples.dir), "utf8") });
+  }
+  json(response, 200, out);
+}
+
 async function referenceFile(response, group, name, searchParams) {
   const where = REFERENCE[group];
   if (!where || !(await readdir(where.dir)).includes(name)) {
@@ -280,6 +306,30 @@ async function referenceFile(response, group, name, searchParams) {
   });
 }
 
+const REFRESH_MS = 7 * 24 * 3600 * 1000;
+
+function refreshStations() {
+  const child = spawn(process.execPath, [fileURLToPath(new URL("./itu-refresh.mjs", import.meta.url))], {
+    cwd: ROOT,
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  child.stderr.on("data", (chunk) => process.stderr.write(chunk));
+  child.on("error", (error) => console.error("[itu] could not start:", error.message));
+}
+
+async function scheduleStations() {
+  let since = Infinity;
+  try {
+    const { REFRESHED } = await import(new URL("../src/data/stations.js", import.meta.url));
+    since = Date.now() - new Date(REFRESHED ?? 0).getTime();
+  } catch {
+  }
+  if (since > REFRESH_MS) {
+    refreshStations();
+  }
+  setInterval(refreshStations, REFRESH_MS).unref();
+}
+
 const accounts = new Accounts();
 
 createServer(async (request, response) => {
@@ -288,12 +338,40 @@ createServer(async (request, response) => {
     await chat(request, response, searchParams.has("probe") || request.method === "GET");
     return;
   }
+  if (pathname === "/api/letter/preview") {
+    if (process.env.LETTER_PREVIEW !== "1") {
+      json(response, 404, { error: "No such endpoint." });
+      return;
+    }
+    const { html, plain, subjectFor } = await import("./letter.mjs");
+    const letter = {
+      name: searchParams.get("name") || "Hursh B",
+      code: searchParams.get("code") || "963871",
+      kind: searchParams.get("kind") === "alt" ? "alt" : "new",
+      minutes: Number(searchParams.get("minutes")) || 5,
+      to: searchParams.get("to") || "hb.alt.2011@gmail.com",
+    };
+    if (searchParams.get("format") === "text") {
+      response
+        .writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" })
+        .end(`Subject: ${subjectFor(letter.code)}\n\n${plain(letter)}`);
+      return;
+    }
+    response
+      .writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" })
+      .end(html(letter));
+    return;
+  }
   if (pathname === "/api/scripting/aos-sim.tar.gz") {
     await contract(response);
     return;
   }
   if (pathname === "/api/scripting/reference") {
     await referenceList(response);
+    return;
+  }
+  if (pathname === "/api/scripting/crate") {
+    await crateSource(response);
     return;
   }
   const page = /^\/api\/scripting\/reference\/([a-z-]+)\/([A-Za-z0-9_.-]+)$/.exec(pathname);
@@ -327,11 +405,18 @@ createServer(async (request, response) => {
     await missing(request, response, pathname);
     return;
   }
+  const tag = `"${file.size.toString(36)}-${Math.round(file.at).toString(36)}"`;
   const headers = {
     "Content-Type": TYPES[extname(file.path)] ?? "application/octet-stream",
     "Accept-Ranges": "bytes",
     "Cache-Control": "no-cache",
+    "Last-Modified": new Date(file.at).toUTCString(),
+    ETag: tag,
   };
+  if (request.headers["if-none-match"] === tag) {
+    response.writeHead(304, headers).end();
+    return;
+  }
   const range = /bytes=(\d*)-(\d*)/.exec(request.headers.range ?? "");
   if (range) {
     const start = range[1] ? Number(range[1]) : 0;
@@ -348,4 +433,5 @@ createServer(async (request, response) => {
   console.log(provider ? `Sybil: ${provider.id} / ${provider.model}` : "Sybil: no API key set — the chat falls back to its keyword parser");
   // console.log(process.env.GOOGLE_CLIENT_ID ? "Google sign-in: configured" : "Google sign-in: off — set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET");
   console.log(process.env.SMTP_HOST ? `Mail: ${process.env.SMTP_HOST}` : "Mail: off — verification links print here on the terminal");
+  scheduleStations();
 });

@@ -23,7 +23,7 @@ function head(root, title, action) {
   root.append(bar);
 }
 
-export function renderConsoles(root, { rows = [], current, signedIn, onOpen, onRename, onDrop }) {
+export function renderConsoles(root, { rows = [], current, signedIn, onOpen }) {
   root.replaceChildren();
   head(root, "Consoles");
 
@@ -53,13 +53,6 @@ export function renderConsoles(root, { rows = [], current, signedIn, onOpen, onR
     meta.append(el("span", "", row.note || "No note"));
     open.append(meta);
     item.append(open);
-
-    const tools = el("div", "row__tools");
-    tools.append(
-      button("row__tool", "Rename", () => onRename(row)),
-      button("row__tool row__tool--bad", "×", () => onDrop(row), { title: "Delete this console" }),
-    );
-    item.append(tools);
     list.append(item);
   }
   root.append(list);

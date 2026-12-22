@@ -3,4 +3,5 @@ export const ROUTES = {
   profile: "/profile",
   orbital: "/console",
   core: "/core",
+  passes: "/passes",
 };

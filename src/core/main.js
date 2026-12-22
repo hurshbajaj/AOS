@@ -1,6 +1,6 @@
 import { ROUTES } from "../routes.js";
 import { ambient, markHandoff } from "../ambient.js";
-import { openAperture } from "../aperture.js";
+import { closeAperture, openAperture, originOf } from "../aperture.js";
 import { Sky } from "../profile/sky.js";
 import { mark, whoami } from "../session.js";
 import { Engine } from "../orbital/core.js";
@@ -56,8 +56,6 @@ function paint() {
     current: state.current,
     signedIn: state.signedIn,
     onOpen: (row) => openConsole(row.id),
-    onRename: renameConsole,
-    onDrop: dropConsole,
   });
 
   renderScripts(where.scripts, {
@@ -182,35 +180,6 @@ async function openConsole(id) {
   state.diagnostics = [];
   state.preview = { state: "idle", detail: "", board: [], manifest: null, reports: [] };
   await refreshScripts();
-}
-
-async function renameConsole(row) {
-  const name = prompt("Name", row.name);
-  if (!name) {
-    return;
-  }
-  const note = prompt("What is this console for?", row.note ?? "") ?? "";
-  await guard(() => api.renameConsole(row.id, name.trim(), note.trim()), (body) => {
-    state.consoles = body.instances;
-    paint();
-  });
-}
-
-async function dropConsole(row) {
-  const count = row.id === state.current ? state.scripts.length : null;
-  const carries = count ? ` and the ${count} script${count === 1 ? "" : "s"} in it` : "";
-  if (!confirm(`Delete "${row.name}"${carries}? This cannot be undone.`)) {
-    return;
-  }
-  await guard(() => api.dropConsole(row.id), async (body) => {
-    state.consoles = body.instances;
-    if (state.current === row.id) {
-      state.current = state.consoles[0]?.id ?? null;
-      await openConsole(state.current);
-      return;
-    }
-    paint();
-  });
 }
 
 async function refreshScripts() {
@@ -489,9 +458,14 @@ where.file.addEventListener("change", async () => {
   }
 });
 
-$("[data-back]").addEventListener("click", () => {
+$(".bar__info")?.addEventListener("click", () => markHandoff());
+
+$("[data-back]").addEventListener("click", async (event) => {
+  const origin = originOf(event.currentTarget);
   sessionStorage.setItem("aos:return", "deck");
+  sessionStorage.setItem("aos:from", "core");
   markHandoff();
+  await closeAperture(origin);
   window.location.href = ROUTES.deck;
 });
 

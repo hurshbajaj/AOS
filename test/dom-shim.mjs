@@ -1,3 +1,9 @@
+const text = (value) => {
+  const node = new El("#text");
+  node.textContent = value;
+  return node;
+};
+
 export class El {
   constructor(tag) {
     this.tagName = tag.toUpperCase();
@@ -42,6 +48,7 @@ export class El {
     return this.parentNode.children[this.parentNode.children.indexOf(this) + 1] ?? null;
   }
   get lastElementChild() { return this.children[this.children.length - 1] ?? null; }
+  get childElementCount() { return this.children.filter((c) => c.tagName !== "#TEXT").length; }
   getBoundingClientRect() {
     const i = this.parentNode ? this.parentNode.children.indexOf(this) : 0;
     const top = i * 52;
@@ -49,7 +56,8 @@ export class El {
   }
 
   append(...kids) {
-    for (const k of kids) {
+    for (const raw of kids) {
+      const k = typeof raw === "string" ? text(raw) : raw;
       if (k.parentNode) k.parentNode.children = k.parentNode.children.filter((c) => c !== k);
       k.parentNode = this;
       this.children.push(k);

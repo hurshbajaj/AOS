@@ -142,6 +142,12 @@ const SCHEMA = `
     updated_at  text not null
   );
 
+  create table if not exists org_sites (
+    org_key     text primary key,
+    sites       text not null default '[]',
+    updated_at  text not null
+  );
+
   -- Failed sign-in counting, so a password is not something you can simply
   -- keep guessing at.
   create table if not exists attempts (
@@ -154,6 +160,7 @@ const SCHEMA = `
 export const DEFAULT_PATH = fileURLToPath(new URL("../data/aos.db", import.meta.url));
 
 const ADDED = [
+  ["users", "sites", "text"],
   ["users", "alt_email", "text"],
   ["users", "alt_verified", "integer not null default 0"],
   ["tokens", "tries", "integer not null default 0"],
@@ -173,6 +180,8 @@ export function open(path = DEFAULT_PATH) {
   migrate(db);
   db.exec("create index if not exists instances_by_org on instances(org_key, updated_at desc)");
   db.exec("create index if not exists documents_by_org on documents(org_key, updated_at desc)");
+  db.exec("drop index if exists instances_by_owner");
+  db.exec("drop index if exists documents_by_owner");
   return db;
 }
 
@@ -212,6 +221,11 @@ export const queries = (db) => ({
     update users set name = ?, org = ?, phone = ?, notes = ?, updated_at = ? where id = ?
   `),
   updatePassword: db.prepare("update users set password = ?, updated_at = ? where id = ?"),
+  sitesOf: db.prepare("select sites from org_sites where org_key = ?"),
+  saveSites: db.prepare(`
+    insert into org_sites (org_key, sites, updated_at) values (?, ?, ?)
+    on conflict(org_key) do update set sites = excluded.sites, updated_at = excluded.updated_at
+  `),
   linkGoogle: db.prepare("update users set google_sub = ?, verified = 1, updated_at = ? where id = ?"),
   markVerified: db.prepare("update users set verified = 1, updated_at = ? where id = ?"),
   setAlt: db.prepare("update users set alt_email = ?, alt_verified = 0, updated_at = ? where id = ?"),

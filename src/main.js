@@ -6,7 +6,7 @@ import { Stage } from "./stage.js";
 import { Hotspots } from "./ui/hotspots.js";
 import { Loader } from "./ui/loader.js";
 import { Navigation } from "./ui/navigation.js";
-import { closeAperture } from "./aperture.js";
+import { closeAperture, openAperture } from "./aperture.js";
 import { ambient, markHandoff } from "./ambient.js";
 import { beacon } from "./beacon.js";
 import { UpdatePanel } from "./updates.js";
@@ -56,6 +56,7 @@ async function start() {
     ...holds.map((hold, index) => ({ title: hold.title, go: () => director.goTo(index), index })),
     { title: "Profile", go: () => enter("profile") },
     { title: "Core", go: () => enter("core") },
+    { title: "Range", go: () => enter("passes") },
     { title: "Orbital", go: () => enter("orbital") },
   ];
   const navigation = new Navigation($("[data-rail]"), stops);
@@ -111,6 +112,17 @@ async function start() {
 
   arrive(holds[startIndex]);
   loader.done();
+
+  const cameFrom = sessionStorage.getItem("aos:from");
+  sessionStorage.removeItem("aos:from");
+  if (cameFrom) {
+    const spot = holds[startIndex].hotspots?.find((one) => one.enters === cameFrom);
+    const layer = $("[data-hotspots]").getBoundingClientRect();
+    await openAperture(
+      spot ? { x: layer.left + (spot.x / 100) * layer.width, y: layer.top + (spot.y / 100) * layer.height } : null,
+    );
+  }
+
   director.wake();
 }
 

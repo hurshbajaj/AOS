@@ -79,6 +79,15 @@ function run({ from, to, origin, duration = DURATION }) {
   });
 }
 
+export function originOf(node) {
+  const glyph = node?.querySelector?.('[aria-hidden="true"]') ?? node;
+  const box = glyph?.getBoundingClientRect?.();
+  if (!box?.width) {
+    return null;
+  }
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+}
+
 export function closeAperture(origin) {
   return run({ from: 1, to: 0, origin });
 }

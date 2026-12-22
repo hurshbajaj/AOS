@@ -1,7 +1,7 @@
 import { Sky } from "./sky.js";
 import { complain, gate, inscribe, sheet } from "./ui.js";
 import { forget, mark, whoami } from "../session.js";
-import { closeAperture, openAperture } from "../aperture.js";
+import { closeAperture, openAperture, originOf } from "../aperture.js";
 import { ambient, markHandoff } from "../ambient.js";
 import { ROUTES } from "../routes.js";
 
@@ -23,9 +23,10 @@ if (entry !== null) {
   openAperture(from);
 }
 
-$("[data-back]").addEventListener("click", async () => {
+$("[data-back]").addEventListener("click", async (event) => {
+  sessionStorage.setItem("aos:from", "profile");
   markHandoff();
-  await closeAperture();
+  await closeAperture(originOf(event.currentTarget));
   window.location.href = ROUTES.deck;
 });
 

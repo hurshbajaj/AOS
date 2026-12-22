@@ -366,10 +366,17 @@ let session = null;
   await call("POST", "/api/auth/signup", { body: { email: "teammate@example.com", name: "Teammate", org: "Orbital Logistics", password: "a long enough password" } });
   const theirs = cookieFrom(await call("POST", "/api/auth/login", { body: { email: "teammate@example.com", password: "a long enough password" } }));
   ok("a teammate sees it", (await call("GET", "/api/documents", { cookie: theirs })).body.documents.length === 1);
+  ok("and can read it", (await call("GET", `/api/documents/${paper}`, { cookie: theirs })).body.document.body.includes("AOS-06"));
+  ok("and can rewrite it",
+    (await call("POST", `/api/documents/${paper}`, { cookie: theirs, body: { name: "fleet spec.csv", body: "theirs now" } })).status === 200);
+  ok("which the first of them sees",
+    (await call("GET", `/api/documents/${paper}`, { cookie: session })).body.document.body === "theirs now");
+  ok("and the name is taken for them too",
+    (await call("POST", "/api/documents", { cookie: theirs, body: { name: "fleet spec.csv", body: "again" } })).status === 409);
 
   await call("POST", "/api/auth/signup", { body: { email: "outsider@example.com", name: "Outsider", org: "Somewhere Else", password: "a long enough password" } });
   const outside = cookieFrom(await call("POST", "/api/auth/login", { body: { email: "outsider@example.com", password: "a long enough password" } }));
-  ok("someone outside the team does not", (await call("GET", "/api/documents", { cookie: outside })).body.documents.length === 0);
+  ok("someone outside the organisation does not", (await call("GET", "/api/documents", { cookie: outside })).body.documents.length === 0);
   ok("and cannot read it by its id either", (await call("GET", `/api/documents/${paper}`, { cookie: outside })).status === 404);
   ok("nor overwrite it", (await call("POST", `/api/documents/${paper}`, { cookie: outside, body: { name: "mine.txt", body: "theirs now" } })).status === 404);
   ok("and deleting it does nothing", (await call("POST", `/api/documents/${paper}/delete`, { cookie: outside })).body.documents.length === 0);
@@ -419,13 +426,40 @@ let session = null;
   await call("POST", "/api/auth/signup", { body: { email: "colleague@example.com", name: "Colleague", org: "  orbital LOGISTICS  ", password: "a third long password" } });
   const mate = cookieFrom(await call("POST", "/api/auth/login", { body: { email: "colleague@example.com", password: "a third long password" } }));
   const shared = await call("GET", "/api/instances", { cookie: mate });
-  ok("a colleague sees the team's consoles", shared.body.instances.some((row) => row.id === id), shared.body.instances.map((r) => r.name).join(", "));
+  ok("a colleague sees the organisation's consoles", shared.body.instances.some((row) => row.id === id),
+    shared.body.instances.map((r) => r.name).join(", "));
   ok("matched on the name folded and trimmed", shared.body.instances.length >= 2);
-  ok("and no second default was seeded for them", shared.body.instances.filter((row) => row.name === "Main console").length === 1);
+  ok("and no second default was seeded for them",
+    shared.body.instances.filter((row) => row.name === "Main console").length === 1);
   const byMate = await call("POST", `/api/instances/${id}`, { cookie: mate, body: { name: "Pacific flare, revised" } });
   ok("and can work on them", byMate.status === 200 && byMate.body.instance.name === "Pacific flare, revised");
-  ok("the author stays whoever made it", byMate.body.instance.author === "M. Vance", byMate.body.instance.author);
-  await call("POST", `/api/instances/${id}`, { cookie: session, body: { name: "Pacific flare v2" } });
+  ok("the scripts inside one come with it",
+    (await call("GET", `/api/instances/${id}/scripts`, { cookie: mate })).status === 200);
+  ok("an organisation starts with no ground sites of its own",
+    (await call("GET", "/api/profile/sites", { cookie: session })).body.sites.length === 0);
+  const site = { id: "own-rooftop-28617721", name: "Rooftop", place: "New Delhi", lat: 28.61, lon: 77.21, altKm: 0.22, mask: 10, dishM: 2.4, own: true };
+  const kept = await call("POST", "/api/profile/sites", { cookie: session, body: { sites: [site] } });
+  ok("one can be filed", kept.status === 200 && kept.body.sites.length === 1);
+  ok("and it comes back on the next visit",
+    (await call("GET", "/api/profile/sites", { cookie: session })).body.sites[0].name === "Rooftop");
+  ok("a colleague in the same organisation gets it too",
+    (await call("GET", "/api/profile/sites", { cookie: mate })).body.sites[0]?.name === "Rooftop");
+  ok("and what they file comes back to the first of them",
+    (await call("POST", "/api/profile/sites", { cookie: mate, body: { sites: [site, { ...site, id: "own-shed", name: "Shed" }] } })).status === 200 &&
+      (await call("GET", "/api/profile/sites", { cookie: session })).body.sites.length === 2);
+  ok("someone in another organisation does not", (await call("GET", "/api/profile/sites", { cookie: theirs })).body.sites.length === 0);
+  ok("signed out there is nothing to read", (await call("GET", "/api/profile/sites")).status === 401);
+  ok("nor anything to write", (await call("POST", "/api/profile/sites", { body: { sites: [site] } })).status === 401);
+  const flood = await call("POST", "/api/profile/sites", {
+    cookie: session,
+    body: { sites: Array.from({ length: 400 }, (_, at) => ({ ...site, id: `own-${at}`, name: `Site ${at}` })) },
+  });
+  ok("and more than an organisation will hold is refused or trimmed", flood.status === 200 ? flood.body.sites.length <= 60 : flood.status === 413,
+    `${flood.status} ${flood.body.sites?.length ?? ""}`);
+  ok("which leaves what was there", (await call("GET", "/api/profile/sites", { cookie: session })).body.sites.length <= 60);
+
+  const again = await call("POST", `/api/instances/${id}`, { cookie: session, body: { name: "Pacific flare v2" } });
+  ok("the author stays whoever made it", again.body.instance.author === "M. Vance", again.body.instance.author);
 
   ok("an unknown id is a 404, not a 500", (await call("POST", "/api/instances/cns_nope", { cookie: session, body: { name: "x" } })).status === 404);
 
@@ -451,7 +485,7 @@ let session = null;
   const after = (await call("GET", "/api/instances", { cookie: mate })).body.instances;
   ok("their own console follows them", after.some((row) => row.id === mine.id));
   const left = (await call("GET", "/api/instances", { cookie: session })).body.instances;
-  ok("and the team keeps the rest", left.length === before - 1, `${left.length} left of ${before}`);
+  ok("and the one they left keeps the rest", left.length === before - 1, `${left.length} of ${before}`);
   ok("which they can no longer see", !after.some((row) => left.some((other) => other.id === row.id)));
   ok("nor read by id", (await call("GET", `/api/instances/${left[0].id}`, { cookie: mate })).status === 404);
 

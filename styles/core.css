@@ -49,19 +49,20 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 14px;
-  border: 1px solid var(--hair);
+  padding: 6px 13px;
+  border: 2px solid var(--hair);
   border-radius: 999px;
   background: var(--panel);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   font-size: var(--size-label);
   color: var(--white-64);
-  transition: color 200ms ease, border-color 200ms ease;
+  transition: color 260ms var(--ease-out), border-color 260ms var(--ease-out), background-color 260ms var(--ease-out);
 }
 
 .bar__back:hover {
   border-color: var(--hair-strong);
+  background: rgb(255 255 255 / 0.05);
   color: var(--white);
 }
 
@@ -1145,4 +1146,30 @@
   .rail--right {
     display: grid;
   }
+}
+
+.bar__info {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-left: -12px;
+  border: 1px solid var(--hair-strong);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.06);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-style: italic;
+  line-height: 1;
+  color: var(--white-80);
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 200ms ease, border-color 200ms ease, background-color 200ms ease;
+}
+
+.bar__info:hover {
+  border-color: var(--white-40);
+  background: rgb(255 255 255 / 0.1);
+  color: var(--white);
 }

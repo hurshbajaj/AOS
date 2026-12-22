@@ -123,8 +123,8 @@ export function html({ name, code, kind, minutes, to }) {
                   </table>
                 </td>
                 <td>
-                  <p style="margin:0;font-family:${FACE};font-size:15px;font-weight:800;letter-spacing:-0.2px;color:${WHITE};">${safeName}</p>
-                  <p style="margin:2px 0 0;font-family:${FACE};font-size:12px;color:${DIM};">AOS &middot; Autonomous Orbital Sentinel</p>
+                  <p style="margin:0;font-family:${FACE};font-size:15px;line-height:19px;font-weight:800;letter-spacing:-0.2px;color:${WHITE};">${safeName}</p>
+                  <p style="margin:1px 0 0;font-family:${FACE};font-size:12px;line-height:14px;color:${DIM};">AOS &middot; Autonomous Orbital Sentinel</p>
                 </td>
               </tr>
             </table>

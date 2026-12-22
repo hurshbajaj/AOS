@@ -5,6 +5,7 @@ import {
   fingerprint,
   hash,
   mint,
+  orgKey,
   publicUser,
   sessionExpiry,
   throttleUntil,
@@ -141,6 +142,49 @@ const threw = async (fn, match) => {
 
   db.prepare("delete from users where id = ?").run(id);
   ok("history goes with the account", q.recentActivity.all(id, 99).length === 0);
+}
+
+{
+  const db = open(":memory:");
+  const q = queries(db);
+  const now = new Date().toISOString();
+  const mira = userId();
+  const dev = userId();
+  q.insertUser.run(mira, "mira@example.com", "Mira", "Orbital Ltd", null, null, "x", null, 1, now, now);
+  q.insertUser.run(dev, "dev@example.com", "Dev", "orbital ltd ", null, null, "x", null, 1, now, now);
+
+  q.insertInstance.run("cns_mira", mira, "orbital ltd", "Mira's console", null, "{}", now, now);
+  q.insertInstance.run("cns_dev", dev, "orbital ltd", "Dev's console", null, "{}", now, now);
+
+  const team = orgKey("Orbital Ltd");
+  const elsewhere = orgKey("Somewhere Else");
+
+  ok("an organisation holds both of its consoles", q.instances.all(team).length === 2, String(q.instances.all(team).length));
+  ok("whoever typed the name, folded and trimmed, gets the same pool", orgKey("  orbital LTD ") === team);
+  ok("either can be opened by id", Boolean(q.instance.get("cns_mira", team)) && Boolean(q.instance.get("cns_dev", team)));
+  ok("each one still remembers who made it", q.instances.all(team).every((row) => row.author));
+
+  q.saveInstance.run(JSON.stringify({ shared: true }), now, "cns_mira", team);
+  ok("a colleague's edit lands on the shared console", q.instance.get("cns_mira", team).state !== "{}");
+
+  ok("another organisation sees none of it", q.instances.all(elsewhere).length === 0);
+  ok("and cannot open one by id", q.instance.get("cns_mira", elsewhere) === undefined);
+  q.dropInstance.run("cns_mira", elsewhere);
+  ok("nor delete it", Boolean(q.instance.get("cns_mira", team)));
+
+  q.insertDocument.run("doc_mira", mira, team, "Notes", "text", "secret", 6, now, now);
+  ok("documents are the organisation's too", q.documents.all(team).length === 1 && q.documents.all(elsewhere).length === 0);
+  ok("and the name clash check is across it", Boolean(q.documentByName.get(team, "Notes")));
+
+  q.saveSites.run(team, JSON.stringify([{ name: "Rooftop" }]), now);
+  ok("so are the ground sites", JSON.parse(q.sitesOf.get(team).sites)[0].name === "Rooftop");
+  ok("and another organisation has none", q.sitesOf.get(elsewhere) === undefined);
+
+  ok("the console count on the profile is the organisation's", q.countInstances.get(team).n === 2);
+
+  q.reKeyInstances.run(elsewhere, dev);
+  ok("moving organisation takes your own consoles with you", q.instances.all(elsewhere).length === 1);
+  ok("and leaves the rest behind", q.instances.all(team).length === 1 && q.instances.all(team)[0].id === "cns_mira");
 }
 
 {

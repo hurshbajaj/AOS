@@ -22,6 +22,7 @@ export class Hotspots {
       button.classList.toggle("is-flipped", spot.x > FLIP_AT);
       button.classList.toggle("is-standing", Boolean(spot.enters || spot.pending) && !spot.bare);
       button.classList.toggle("is-bare", Boolean(spot.bare));
+      button.classList.toggle("is-tight", Boolean(spot.tight));
       button.classList.toggle("is-pending", Boolean(spot.pending));
       button.style.setProperty("--x", spot.x);
       button.style.setProperty("--y", spot.y);

@@ -8,20 +8,20 @@ pub trait Propagator: Send {
         "custom".into()
     }
 
-    fn at(&self, object: &PropagationTarget, when: Instant) -> Option<(Teme, Vec3)>;
+    fn at(&self, object: &Target, when: Instant) -> Option<(Teme, Vec3)>;
 
-    fn position_at(&self, object: &PropagationTarget, when: Instant) -> Option<Teme> {
+    fn position_at(&self, object: &Target, when: Instant) -> Option<Teme> {
         self.at(object, when).map(|(p, _)| p)
     }
 }
 
 #[derive(Clone, Copy, Debug)]
-pub enum PropagationTarget<'a> {
+pub enum Target<'a> {
     Fleet(&'a Satellite),
     Tracked(&'a TrackedObject),
 }
 
-impl<'a> PropagationTarget<'a> {
+impl<'a> Target<'a> {
     pub fn id(&self) -> &str {
         match self {
             Self::Fleet(s) => &s.id,

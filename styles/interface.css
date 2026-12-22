@@ -76,8 +76,8 @@ body[data-user] .wordmark__sat {
 .wordmark__tip {
   --spark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 32'%3E%3Cpath d='M12 0C12.7 8.6 15.6 13.4 24 16 15.6 18.6 12.7 23.4 12 32 11.3 23.4 8.4 18.6 0 16 8.4 13.4 11.3 8.6 12 0Z' fill='%23fff'/%3E%3C/svg%3E");
   position: absolute;
-  top: calc(100% + 10px);
-  left: calc(100% - 10px);
+  top: calc(100% - 8px);
+  left: calc(100% + 3px);
   z-index: 3;
   display: flex;
   align-items: center;
@@ -875,4 +875,20 @@ body[data-hold]:not([data-hold="approach"]) .updates {
 
 .hotspot.is-bare .hotspot__ping {
   animation-duration: 2.4s;
+}
+
+.hotspot.is-tight .hotspot__ring,
+.hotspot.is-tight .hotspot__ping {
+  inset: 17px;
+}
+
+.hotspot.is-tight .hotspot__ring {
+  border-width: 1.2px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35), 0 0 12px rgb(255 255 255 / 0.22);
+}
+
+.hotspot.is-tight .hotspot__ring::after {
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
 }

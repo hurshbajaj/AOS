@@ -6,7 +6,7 @@ import { createTools } from "./tools.js";
 import { Instance } from "./instance.js";
 import { renderBoard } from "../ui/board.js";
 import { Sybil } from "./sybil.js";
-import { closeAperture, openAperture } from "../aperture.js";
+import { closeAperture, openAperture, originOf } from "../aperture.js";
 import { pushUpdate } from "../updates.js";
 import { ambient, markHandoff } from "../ambient.js";
 import { HandTracker } from "./hands.js";
@@ -219,6 +219,7 @@ const authoring = {
     consoles.current = made.id;
     rememberOpen(made.id);
     restore(world, { hazards: [] }, operator, parts.chat, sybil);
+    markClean();
     instance.detach();
     paintBoard([]);
     strip.restage();
@@ -256,6 +257,7 @@ const authoring = {
       consoles.current = null;
       rememberOpen(null);
       restore(world, { hazards: [] }, operator, parts.chat, sybil);
+      markClean();
       instance.detach();
       paintBoard([]);
       strip.restage();
@@ -393,8 +395,12 @@ const consoles = {
   rows: [],
   current: null,
   signedIn: false,
+  clean: null,
   saver: saver({
-    onWrite: flashSaved,
+    onWrite: () => {
+      consoles.clean = JSON.stringify(capture(world, operator, parts.chat));
+      flashSaved();
+    },
     onDirty: () => {
       if (inspector.showing === "consoles") {
         showConsoles();
@@ -410,10 +416,21 @@ function inOldOrder(current, fresh) {
   return [...kept, ...fresh.filter((row) => !seen.has(row.id))];
 }
 
+function markClean() {
+  consoles.clean = consoles.current ? JSON.stringify(capture(world, operator, parts.chat)) : null;
+  consoles.saver.clear();
+}
+
 function saveSoon() {
-  if (consoles.current) {
-    consoles.saver.touch(consoles.current, capture(world, operator, parts.chat));
+  if (!consoles.current) {
+    return;
   }
+  const state = capture(world, operator, parts.chat);
+  if (JSON.stringify(state) === consoles.clean) {
+    consoles.saver.clear();
+    return;
+  }
+  consoles.saver.touch(consoles.current, state);
 }
 
 async function openConsole(row, { ask = true } = {}) {
@@ -433,6 +450,7 @@ async function openConsole(row, { ask = true } = {}) {
   consoles.current = row.id;
   rememberOpen(row.id);
   restore(world, row.state, operator, parts.chat, sybil);
+  markClean();
   strip.restage();
   pushUpdate("system", `Console "${row.name}" opened`);
   showConsoles();
@@ -508,6 +526,7 @@ async function showConsoles(message) {
         consoles.current = made.id;
         rememberOpen(made.id);
         restore(world, { hazards: [] }, operator, parts.chat, sybil);
+        markClean();
         instance.detach();
         paintBoard([]);
         strip.restage();
@@ -534,6 +553,7 @@ async function showConsoles(message) {
           consoles.current = null;
           rememberOpen(null);
           restore(world, { hazards: [] }, operator, parts.chat, sybil);
+          markClean();
           instance.detach();
           paintBoard([]);
           strip.restage();
@@ -824,6 +844,7 @@ whoami().then(async (status) => {
         rememberOpen(arriving.id);
       }
       restore(world, arriving.state, operator, parts.chat, sybil);
+      markClean();
       strip.restage();
       pushUpdate("system", `Console "${arriving.name}" opened`);
       await attachScripts(arriving);
@@ -1129,14 +1150,16 @@ const back = cameFrom === "core" ? { route: ROUTES.core, name: "Meta Console" } 
   const button = $("[data-back]");
   button.lastChild.textContent = ` ${back.name}`;
   button.setAttribute("aria-label", `Back to the ${back.name.toLowerCase()}`);
-  button.addEventListener("click", async () => {
+  button.addEventListener("click", async (event) => {
     motion.stop();
     markHandoff();
+    const origin = originOf(event.currentTarget);
     if (cameFrom === "core") {
-      const origin = { x: 24, y: 26 };
       sessionStorage.setItem("core:enter", JSON.stringify(origin));
-      await closeAperture(origin);
+    } else {
+      sessionStorage.setItem("aos:from", "orbital");
     }
+    await closeAperture(origin);
     window.location.href = back.route;
   });
 }

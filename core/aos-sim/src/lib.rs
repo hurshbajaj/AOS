@@ -11,7 +11,7 @@ pub mod time;
 pub mod weather;
 
 pub mod prelude {
-    pub use crate::algo::{Atmosphere, LinkBudget, PropagationTarget, Propagator, Slot, Visibility};
+    pub use crate::algo::{Atmosphere, LinkBudget, Propagator, Slot, Target, Visibility};
     pub use crate::body::{
         Antenna, Attitude, Band, Class, Elements, End, GroundStation, Health, Link, LinkKind,
         ObjectType, Platform, Power, Propulsion, Satellite, State, Status, Subsystems,
