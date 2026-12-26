@@ -7,6 +7,7 @@ import { Instance } from "./instance.js";
 import { renderBoard } from "../ui/board.js";
 import { Sybil } from "./sybil.js";
 import { closeAperture, openAperture, originOf } from "../aperture.js";
+import { closeSlit } from "../slit.js";
 import { pushUpdate } from "../updates.js";
 import { ambient, markHandoff } from "../ambient.js";
 import { HandTracker } from "./hands.js";
@@ -703,6 +704,7 @@ function paintScreen(progress) {
         screen.target = null;
         paintScreen();
       },
+      onPlan: (row, node) => planNudge(row, node),
     },
   );
 }
@@ -721,6 +723,39 @@ function budgetFor(row) {
   return craft && Number.isFinite(craft.deltaVBudget)
     ? Math.max(0, craft.deltaVBudget - (craft.deltaVSpent ?? 0))
     : null;
+}
+
+async function planNudge(row, node) {
+  if (!row?.missVec || !row?.alongUnit) {
+    return;
+  }
+  try {
+    sessionStorage.setItem(
+      "nudge:encounter",
+      JSON.stringify({
+        row,
+        budgetMs: budgetFor(row),
+        craftName: row.mineName ?? null,
+        mineTle: world.satellites.find((sat) => sat.id === row.mine)?.tle ?? null,
+        others: (screen.state?.result?.encounters ?? [])
+          .filter((one) => one.mine === row.mine && !(one.other === row.other && one.at === row.at) && one.missVec && one.alongUnit)
+          .map(({ otherTle, ...one }) => one),
+        threshold: screen.target ?? defaultTarget(row),
+      }),
+    );
+    sessionStorage.setItem(
+      "screen:held",
+      JSON.stringify({ result: screen.state?.result ?? null, selected: row, target: screen.target ?? null }),
+    );
+  } catch {
+    sessionStorage.removeItem("screen:held");
+  }
+  motion.stop();
+  markHandoff();
+  const origin = originOf(node) ?? { x: innerWidth / 2, y: innerHeight / 2 };
+  sessionStorage.setItem("nudge:enter", String(Math.round(origin.y)));
+  await closeSlit({ x: origin.x, y: Math.round(origin.y) });
+  window.location.href = ROUTES.nudge;
 }
 
 function solveSelected() {
@@ -934,6 +969,8 @@ const opening = (() => {
   const landed = new Set();
   let lifted = false;
 
+  const queued = [];
+
   const lift = () => {
     if (lifted) {
       return;
@@ -941,11 +978,21 @@ const opening = (() => {
     lifted = true;
     loader.progress(1);
     loader.done();
+    while (queued.length) {
+      queued.shift()();
+    }
   };
 
   const giveUp = setTimeout(lift, 8000);
 
   return {
+    after(run) {
+      if (lifted) {
+        run();
+        return;
+      }
+      queued.push(run);
+    },
     reached(step) {
       if (landed.has(step)) {
         return;
@@ -1186,6 +1233,29 @@ if (entry !== null) {
     origin = null;
   }
   openAperture(origin);
+}
+
+if (sessionStorage.getItem("screen:resume") !== null) {
+  sessionStorage.removeItem("screen:resume");
+  const stashed = sessionStorage.getItem("screen:held");
+  sessionStorage.removeItem("screen:held");
+  let kept = null;
+  try {
+    kept = stashed ? JSON.parse(stashed) : null;
+  } catch {
+    kept = null;
+  }
+  if (kept?.result?.encounters?.length) {
+    screen.state = { result: kept.result };
+    screen.target = kept.target ?? null;
+    screen.selected =
+      kept.result.encounters.find(
+        (one) => one.mine === kept.selected?.mine && one.other === kept.selected?.other && one.at === kept.selected?.at,
+      ) ??
+      kept.selected ??
+      null;
+    opening.after(() => enterScreening());
+  }
 }
 
 ambient({ mount: $("[data-ambient-mount]") });

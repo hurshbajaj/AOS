@@ -749,7 +749,7 @@ export class Inspector {
     return box;
   }
 
-  showScreening(state, { onBack, onFocus, onRun, onCancel, onDeselect }) {
+  showScreening(state, { onBack, onFocus, onRun, onCancel, onDeselect, onPlan }) {
     const panel = this.#shell("screening", "Conjunction screening", "");
     panel.classList.add("detail--wide");
     panel.querySelector(".detail__kicker")?.remove();
@@ -784,7 +784,7 @@ export class Inspector {
     body.append(
       left,
       state.selected
-        ? this.#screenSolver(state, { onDeselect })
+        ? this.#screenSolver(state, { onDeselect, onPlan })
         : this.#screenList(r, onFocus),
     );
     hold.append(body);
@@ -1049,7 +1049,7 @@ export class Inspector {
     window.addEventListener("scroll", forget, { passive: true, capture: true });
   }
 
-  #screenSolver(state, { onDeselect }) {
+  #screenSolver(state, { onDeselect, onPlan }) {
     const row = state.selected;
     const solution = state.solution;
     const flies = Boolean(solution?.solved);
@@ -1060,10 +1060,18 @@ export class Inspector {
     back.innerHTML = `${BACK}<span>All encounters</span>`;
     back.addEventListener("click", () => onDeselect());
 
+    const open = el("button", "screen__plan", "Plan the nudge");
+    open.type = "button";
+    const slide = el("span", "screen__plan-track");
+    slide.setAttribute("aria-hidden", "true");
+    slide.append(el("span", "screen__plan-goal"), el("span", "screen__plan-dot"));
+    open.append(slide);
+    open.addEventListener("click", (event) => onPlan(row, event.currentTarget));
+
     const head = el("div", "screen__solve-head");
     const names = el("div", "screen__solve-names");
     names.append(back, el("h3", "screen__solve-pair", `${row.mineName} \u2194 ${row.name}`));
-    head.append(names);
+    head.append(names, open);
     box.append(head);
 
     let letters = 0;

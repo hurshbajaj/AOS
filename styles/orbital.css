@@ -2899,3 +2899,81 @@
   background: rgb(255 255 255 / 0.06);
   color: var(--white);
 }
+
+.screen__plan {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 12px 9px 15px;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.08);
+  color: var(--white);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 200ms ease;
+}
+
+.screen__plan:hover,
+.screen__plan:focus-visible { background: rgb(255 255 255 / 0.13); }
+
+.screen__plan-track {
+  position: relative;
+  width: 40px;
+  height: 11px;
+}
+
+.screen__plan-track::before,
+.screen__plan-track::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 4px;
+  right: 11px;
+  height: 1.5px;
+  background: rgb(255 255 255 / 0.22);
+}
+
+.screen__plan-track::after {
+  background: var(--white);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 360ms var(--ease-out);
+}
+
+.screen__plan-goal,
+.screen__plan-dot {
+  position: absolute;
+  border-radius: 50%;
+}
+
+.screen__plan-goal {
+  top: 0;
+  right: 0;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--white-40);
+  transition: border-color 260ms ease;
+}
+
+.screen__plan-dot {
+  z-index: 1;
+  top: 3px;
+  left: 0;
+  width: 5px;
+  height: 5px;
+  background: var(--white);
+  transition: transform 360ms var(--ease-out);
+}
+
+.screen__plan:hover .screen__plan-track::after,
+.screen__plan:focus-visible .screen__plan-track::after { transform: none; }
+
+.screen__plan:hover .screen__plan-dot,
+.screen__plan:focus-visible .screen__plan-dot { transform: translateX(32px); }
+
+.screen__plan:hover .screen__plan-goal,
+.screen__plan:focus-visible .screen__plan-goal { border-color: var(--white); }

@@ -276,10 +276,12 @@ const noop = { onBack() {}, onRun() {}, onFocus() {} };
 
   let picked = null;
   let cleared = 0;
+  let planned = null;
   const handlers = {
     onBack() {}, onRun() {},
     onFocus: (r) => (picked = r),
     onDeselect: () => (cleared += 1),
+    onPlan: (r) => (planned = r),
   };
 
   const said = (node) =>
@@ -314,6 +316,10 @@ const noop = { onBack() {}, onRun() {}, onFocus() {} };
   ok("and no second graph is drawn", !find(solving, "screen__flyby"));
 
   ok("the target picker has left the console", all(solving, "screen__aim-opt").length === 0);
+  const open = find(solving, "screen__plan");
+  ok("one button leads to the planner instead", Boolean(open) && textOf(open).join("").includes("Plan the nudge"), textOf(open ?? solving).join(""));
+  open.dispatch("click", { currentTarget: open });
+  ok("and it hands the encounter over", planned?.other === "n1");
 
   find(solving, "backlink--inline").dispatch("click");
   ok("the back arrow returns to the list", cleared === 1);
