@@ -150,7 +150,11 @@ if (screened.encounters.length) {
   const closest = screened.encounters[0];
   ok("at a plausibly small miss distance", closest.km < 60, `${closest.km.toFixed(2)}km`);
   ok("with a relative speed to go with it", Number.isFinite(closest.relativeSpeedKms));
-  ok("and no probability, because the elements carry no covariance", closest.probability === null);
+  ok(
+    "and a probability, from covariance derived off the element age",
+    Number.isFinite(closest.probability) && closest.probability > 0 && closest.probability <= 1,
+    `${closest.probability}`,
+  );
   ok("sorted closest first", screened.encounters.every((e, i, all) => i === 0 || all[i - 1].km <= e.km));
 }
 ok("the histogram has a bin per band", screened.histogram.length === 9);
