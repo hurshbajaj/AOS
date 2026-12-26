@@ -1,3 +1,4 @@
+import { asOdds } from "./avoidance.js";
 import { CONSTELLATIONS } from "./data.js";
 import { WORKING } from "./instances.js";
 
@@ -25,9 +26,15 @@ const CNS_OUT_MS = 240;
 
 const CHART = { w: 600, h: 150 };
 
-export const SOLVE_TARGETS = [1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9];
-
 const asPc = (pc) => (Number.isFinite(pc) && pc > 0 ? pc.toExponential(1).replace("e-", "e\u2212") : "—");
+
+const hoursWord = (hours) => {
+  const minutes = Math.max(0, Math.round(hours * 60));
+  if (minutes < 60) {
+    return `${minutes}m`;
+  }
+  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
+};
 
 const CLEAR_MARK = `<svg viewBox="0 0 120 60" aria-hidden="true" focusable="false">
   <line class="screen__none-floor" x1="4" y1="42" x2="116" y2="42"/>
@@ -742,7 +749,7 @@ export class Inspector {
     return box;
   }
 
-  showScreening(state, { onBack, onFocus, onRun, onCancel, onDeselect, onRetarget }) {
+  showScreening(state, { onBack, onFocus, onRun, onCancel, onDeselect }) {
     const panel = this.#shell("screening", "Conjunction screening", "");
     panel.classList.add("detail--wide");
     panel.querySelector(".detail__kicker")?.remove();
@@ -777,7 +784,7 @@ export class Inspector {
     body.append(
       left,
       state.selected
-        ? this.#screenSolver(state, { onDeselect, onRetarget })
+        ? this.#screenSolver(state, { onDeselect })
         : this.#screenList(r, onFocus),
     );
     hold.append(body);
@@ -1040,87 +1047,98 @@ export class Inspector {
     window.addEventListener("scroll", forget, { passive: true, capture: true });
   }
 
-  #screenSolver(state, { onDeselect, onRetarget }) {
+  #screenSolver(state, { onDeselect }) {
     const row = state.selected;
+    const solution = state.solution;
+    const flies = Boolean(solution?.solved);
     const box = el("div", "screen__solve");
 
     const back = el("button", "backlink backlink--inline");
     back.type = "button";
     back.innerHTML = `${BACK}<span>All encounters</span>`;
     back.addEventListener("click", () => onDeselect());
-    box.append(back);
 
-    box.append(el("h3", "screen__solve-pair", `${row.mineName} \u2194 ${row.name}`));
+    const head = el("div", "screen__solve-head");
+    const names = el("div", "screen__solve-names");
+    names.append(back, el("h3", "screen__solve-pair", `${row.mineName} \u2194 ${row.name}`));
+    head.append(names);
+    box.append(head);
 
-    const facts = el("dl", "screen__facts screen__facts--tight");
-    const rows = [
-      ["Miss", `${row.km.toFixed(2)} km`],
-      ["Pc", asPc(row.pc)],
-      ["Lead", `${row.inHours.toFixed(2)} h`],
-      ...(row.relKms ? [["Closing", `${row.relKms.toFixed(2)} km/s`]] : []),
-      ...(row.sigmaAlongKm
-        ? [["Uncertainty", `${row.sigmaAlongKm.toFixed(1)} / ${row.sigmaCrossKm.toFixed(1)} km`]]
-        : []),
-      ...(Number.isFinite(row.mineAgeDays) && Number.isFinite(row.otherAgeDays)
-        ? [["Element age", `${row.mineAgeDays.toFixed(1)} / ${row.otherAgeDays.toFixed(1)} d`]]
-        : []),
-    ];
-    for (const [key, value] of rows) {
+    let letters = 0;
+    const write = (node, value) => {
+      for (const letter of value) {
+        const glyph = el("span", "ink", letter);
+        glyph.style.setProperty("--i", String(letters % 70));
+        letters += 1;
+        node.append(glyph);
+      }
+      return node;
+    };
+    const km = (value) => `${value.toFixed(2)} km`;
+    const way = solution?.direction === "retrograde" ? 1 : -1;
+    const ahead = row.missVec && row.alongUnit
+      ? row.missVec.x * row.alongUnit.x + row.missVec.y * row.alongUnit.y + row.missVec.z * row.alongUnit.z
+      : null;
+
+    const table = el("div", `screen__versus${flies ? "" : " is-single"}`);
+    const line = (key, now, then) => {
+      table.append(el("span", "screen__versus-key", key), write(el("span", "screen__versus-now"), now));
+      if (flies) {
+        table.append(write(el("span", "screen__versus-then"), then));
+      }
+    };
+    table.append(el("span"), el("span", "screen__versus-head", "As it stands"));
+    if (flies) {
+      table.append(el("span", "screen__versus-head", "Nudged"));
+    }
+    line("Miss", km(row.km), flies ? km(solution.missKm) : "");
+    line("Chance", asOdds(row.pc), flies ? asOdds(solution.after) : "");
+    if (ahead !== null) {
+      line("Along track", km(Math.abs(ahead)), flies ? km(Math.abs(ahead - (way * solution.driftM) / 1000)) : "");
+    }
+    box.append(table);
+
+    const facts = el("dl", "screen__ledger");
+    const put = (key, value) => {
       const cell = el("div", "screen__fact");
-      cell.append(el("dt", null, key), el("dd", null, value));
+      cell.append(el("dt", null, key), write(el("dd"), value));
       facts.append(cell);
+    };
+    const when = new Date(row.at);
+    if (!Number.isNaN(when.getTime())) {
+      put("Closest approach", when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }));
     }
+    put("Time left", hoursWord(row.inHours));
+    if (row.relKms > 0) {
+      put("Closing speed", `${row.relKms.toFixed(1)} km/s`);
+    }
+    if (ahead !== null) {
+      put("Across track", km(Math.sqrt(Math.max(0, row.km ** 2 - ahead ** 2))));
+    }
+    if (flies) {
+      const size = solution.dvMs;
+      put(`${solution.direction === "prograde" ? "Prograde" : "Retrograde"} burn`, size < 0.01 ? `${(size * 1000).toFixed(1)} mm/s` : size < 1 ? `${(size * 100).toFixed(2)} cm/s` : `${size.toFixed(2)} m/s`);
+      if (Number.isFinite(solution.budgetFraction)) {
+        put("Fuel", `${(solution.budgetFraction * 100).toFixed(2)}%`);
+      }
+    } else {
+      put("Nudge", solution?.needed ? "Out of reach" : "None needed");
+    }
+    put("Position error", `\u00b1${Math.max(row.sigmaAlongKm, row.sigmaCrossKm).toFixed(1)} km`);
+    if (Number.isFinite(row.otherAgeDays)) {
+      put("Their data", `${row.otherAgeDays.toFixed(1)} d old`);
+    }
+    if (row.otherTle) {
+      const turns = Number(row.otherTle[1].slice(52, 63));
+      const height = Math.cbrt(398600.4418 * (86400 / turns / (2 * Math.PI)) ** 2) - 6378.137;
+      if (Number.isFinite(height)) {
+        put("Their orbit", `${Math.round(height).toLocaleString()} km, ${Number(row.otherTle[1].slice(8, 16)).toFixed(1)}\u00b0`);
+      }
+    }
+    const near = (state.result?.encounters ?? []).filter((one) => one.mine === row.mine && one.alert).length;
+    put(`Passes under ${state.result?.alertKm ?? 10} km`, String(near));
     box.append(facts);
-
-    const aim = el("div", "screen__aim");
-    aim.append(el("span", "screen__aim-label", "Bring Pc under"));
-    const choices = el("div", "screen__aim-row");
-    for (const value of SOLVE_TARGETS) {
-      const option = el("button", "screen__aim-opt", asPc(value));
-      option.type = "button";
-      option.classList.toggle("is-on", value === state.target);
-      option.setAttribute("aria-pressed", String(value === state.target));
-      option.addEventListener("click", () => onRetarget(value));
-      choices.append(option);
-    }
-    aim.append(choices);
-    box.append(aim);
-
-    box.append(this.#screenBurn(state.solution));
     return box;
-  }
-
-  #screenBurn(solution) {
-    const out = el("div", "screen__burn");
-    if (!solution) {
-      out.append(el("p", "screen__solve-why", "Working out the manoeuvre\u2026"));
-      return out;
-    }
-    if (!solution.solved) {
-      out.append(el("p", "screen__solve-why", solution.why ?? "No manoeuvre to propose."));
-      return out;
-    }
-
-    const dv = solution.dvMs < 0.01 ? `${(solution.dvMs * 1000).toFixed(1)} mm/s` : `${(solution.dvMs * 100).toFixed(2)} cm/s`;
-    out.append(el("span", "screen__burn-dv", dv));
-    out.append(el("span", "screen__burn-way", `${solution.direction}, ${(solution.leadSeconds / 3600).toFixed(1)} h before closest approach`));
-
-    const after = el("dl", "screen__facts screen__facts--tight");
-    const rows = [
-      ["Miss becomes", `${solution.missKm.toFixed(2)} km`],
-      ["Pc becomes", asPc(solution.after)],
-      ["Displacement", `${(solution.driftM / 1000).toFixed(2)} km`],
-      ...(solution.budgetFraction !== null && solution.budgetFraction !== undefined
-        ? [["Of its budget", `${(solution.budgetFraction * 100).toFixed(2)}%`]]
-        : []),
-    ];
-    for (const [key, value] of rows) {
-      const cell = el("div", "screen__fact");
-      cell.append(el("dt", null, key), el("dd", null, value));
-      after.append(cell);
-    }
-    out.append(after);
-    return out;
   }
 
   #screenList(r, onFocus) {

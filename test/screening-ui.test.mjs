@@ -276,14 +276,16 @@ const noop = { onBack() {}, onRun() {}, onFocus() {} };
 
   let picked = null;
   let cleared = 0;
-  let aimed = null;
   const handlers = {
     onBack() {}, onRun() {},
     onFocus: (r) => (picked = r),
     onDeselect: () => (cleared += 1),
-    onRetarget: (v) => (aimed = v),
   };
 
+  const said = (node) =>
+    all(node, "screen__fact")
+      .map((cell) => cell.children.map((part) => textOf(part).join("")).join(" "))
+      .join(" ");
   const listing = inspector.showScreening({ result, caveat: CAVEAT }, handlers);
   ok("with nothing picked the list is shown", Boolean(find(listing, "screen__list")));
   ok("and no manoeuvre view", !find(listing, "screen__solve"));
@@ -299,33 +301,29 @@ const noop = { onBack() {}, onRun() {}, onFocus() {} };
 
   const words = textOf(solving).join(" ");
   ok("the pair is named", /AOS-04/.test(words) && /FENGYUN 1C DEB/.test(words));
-  ok("the miss and probability are given", /1\.20 km/.test(words) && /4\.1e/.test(words), words.slice(0, 120));
-  ok("the modelled uncertainty is shown", /2\.7 \/ 1\.5 km/.test(words));
-  ok("and element age with it", /0\.6 \/ 1\.4 d/.test(words));
+  ok("the miss and probability are given", /^1 in [\d,]+$/.test(textOf(all(solving, "screen__versus-now")[1]).join("")), words.slice(0, 120));
+  ok("the detail is left to the planner, not crammed in here", !/2\.7 \/ 1\.5 km/.test(words) && !/0\.6 \/ 1\.4 d/.test(words));
+  ok("the lead reads as a span, not a decimal of hours", /9h 00m/.test(said(solving)) && !/9\.00 h/.test(words));
 
-  ok("the burn is the headline, in units that suit its size", /8\.4 mm\/s/.test(words), words.slice(0, 200));
-  ok("with its direction and lead", /retrograde/.test(words) && /9\.0 h before/.test(words));
-  ok("the miss it buys", /3\.40 km/.test(words));
-  ok("the probability it lands on", /8\.1e/.test(words));
+  ok("the burn is the headline, in units that suit its size", /8\.4 mm\/s/.test(said(solving)), words.slice(0, 200));
+  ok("with its direction and its share of the fuel", /Retrograde burn 8\.4 mm\/s Fuel 0\.04%/.test(said(solving)));
 
-  const options = all(solving, "screen__aim-opt");
-  ok("every target is offered as its own control", options.length === 6, String(options.length));
-  ok("exactly one reads as chosen", options.filter((o) => o._cls.has("is-on")).length === 1);
-  const chosen = options.find((o) => o._cls.has("is-on"));
-  ok("and it is the target the state carries", textOf(chosen).join("").includes("1.0e\u22126"), textOf(chosen).join(""));
-  ok("marked for assistive tech as well as colour", chosen.getAttribute("aria-pressed") === "true");
-  options[4].dispatch("click");
-  ok("picking another is handed back", aimed === 1e-8, String(aimed));
+  const versus = ["now", "then"].map((side) => all(solving, `screen__versus-${side}`).map((cell) => textOf(cell).join("")));
+  ok("as it stands sits beside the nudge, line for line", versus[0].length === versus[1].length && versus[0].length > 1, JSON.stringify(versus));
+  ok("in distance and in odds", versus[0][0] === "1.20 km" && versus[1][0] === "3.40 km" && versus[1][1] === "1 in 1.2 million");
+  ok("and no second graph is drawn", !find(solving, "screen__flyby"));
+
+  ok("the target picker has left the console", all(solving, "screen__aim-opt").length === 0);
 
   find(solving, "backlink--inline").dispatch("click");
   ok("the back arrow returns to the list", cleared === 1);
 
   const stuck = inspector.showScreening(
-    { result, caveat: CAVEAT, selected: row, target: 1e-9, solution: { solved: false, why: "No along-track burn brings this under the threshold within 50 km of displacement." } },
+    { result, caveat: CAVEAT, selected: row, target: 1e-9, solution: { solved: false, needed: true, why: "No along-track burn brings this under the threshold within 50 km of displacement." } },
     handlers,
   );
-  ok("an unsolvable aim says so plainly", /No along-track burn/.test(textOf(stuck).join(" ")));
-  ok("and proposes no burn", !find(stuck, "screen__burn-dv"));
+  ok("an unsolvable aim says so plainly", /Nudge Out of reach/.test(said(stuck)));
+  ok("and proposes no burn", !/(pro|retro)grade/.test(textOf(stuck).join(" ")));
 }
 
 console.log(failures ? `\n${failures} failed` : "\nall green");

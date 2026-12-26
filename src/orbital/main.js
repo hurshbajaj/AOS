@@ -703,10 +703,6 @@ function paintScreen(progress) {
         screen.target = null;
         paintScreen();
       },
-      onRetarget: (value) => {
-        screen.target = value;
-        paintScreen();
-      },
     },
   );
 }
@@ -720,14 +716,19 @@ function defaultTarget(row) {
   return 10 ** Math.max(-9, Math.min(-4, order));
 }
 
+function budgetFor(row) {
+  const craft = world.satellites.find((sat) => sat.id === row.mine);
+  return craft && Number.isFinite(craft.deltaVBudget)
+    ? Math.max(0, craft.deltaVBudget - (craft.deltaVSpent ?? 0))
+    : null;
+}
+
 function solveSelected() {
   const row = screen.selected;
   if (!row?.missVec || !row?.alongUnit) {
     return null;
   }
-  const craft = world.satellites.find((sat) => sat.id === row.mine);
-  const budgetMs =
-    craft && Number.isFinite(craft.deltaVBudget) ? Math.max(0, craft.deltaVBudget - (craft.deltaVSpent ?? 0)) : null;
+  const budgetMs = budgetFor(row);
   return solveNudge({
     missVec: row.missVec,
     alongUnit: row.alongUnit,

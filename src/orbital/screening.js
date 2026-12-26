@@ -127,7 +127,9 @@ export class Screening {
       encounters.sort((a, b) => a.km - b.km);
 
       const shown = encounters.slice(0, 400);
+      const elements = new Map(catalogue.map((one) => [`${one.group ?? "cat"}-${one.tle[0].slice(2, 7)}`, one.tle]));
       for (const row of shown) {
+        row.otherTle = elements.get(row.other) ?? null;
         row.pc = collisionProbability(row.km, row.sigmaAlongKm, row.sigmaCrossKm);
         row.act = row.pc >= ACT_ABOVE;
       }

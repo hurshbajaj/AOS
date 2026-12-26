@@ -158,3 +158,17 @@ export function solveNudge({
     budgetFraction: budgetMs && budgetMs > 0 ? best.dvMs / budgetMs : null,
   };
 }
+
+export function asOdds(pc) {
+  if (!(pc > 0)) {
+    return "no chance";
+  }
+  const one = 1 / pc;
+  if (one >= 9.995e8) {
+    return `1 in ${Number((one / 1e9).toPrecision(2)).toLocaleString()} billion`;
+  }
+  if (one >= 9.995e5) {
+    return `1 in ${Number((one / 1e6).toPrecision(2)).toLocaleString()} million`;
+  }
+  return `1 in ${Number(one.toPrecision(one < 1000 ? 2 : 3)).toLocaleString()}`;
+}
