@@ -71,13 +71,13 @@ impl Script for ConjunctionWatch {
                 if encounter.miss_km < 1.0 { Level::Alarm } else { Level::Warning },
                 format!("{} close approach", encounter.mine_name),
                 format!(
-                    "{:.2} km from {} at {:.1} km/s, in {:.1} hours. No probability: the elements \
-                     carry no covariance, and their own accuracy is about a kilometre — the same \
-                     order as the miss.",
+                    "{:.2} km from {} at {:.1} km/s, in {:.1} hours. Collision chance {:.1e}, \
+                     estimated from the age of the elements.",
                     encounter.miss_km,
                     encounter.other_name,
                     encounter.relative_speed_kms,
                     encounter.in_hours,
+                    encounter.probability.unwrap_or(0.0),
                 ),
             )
             .about(Subject::Encounter {
@@ -108,8 +108,7 @@ impl Script for ConjunctionWatch {
         let closest = self.closest?;
         Some(
             Answer::new(
-                "Closest approach found this session. A miss distance, not a probability — \
-                 two-line elements carry no covariance.",
+                "Closest approach found this session, as a miss distance.",
             )
             .figure("closest_miss", closest, "km")
             .figure("screens_run", self.screens as f64, ""),

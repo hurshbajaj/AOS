@@ -98,7 +98,7 @@ impl Script for Margins {
         Manifest::new(
             "margins",
             "Ka margins",
-            "Replaces the console's geometric link quality with a real Ka forward budget, masks \
+            "Replaces the console's default link quality with a real Ka forward budget, masks \
              one site for terrain, and keeps the worst margin on screen.",
         )
         .glyph("⌁")
@@ -206,8 +206,7 @@ impl Script for Margins {
         Some(
             Answer::new(
                 "Link quality on this console comes from a real Ka forward budget rather than the \
-                 console's geometric default, so a bar is decibels of margin against a required \
-                 Eb/N0 — not a shape.",
+                 console's default, so a bar is decibels of margin against a required Eb/N0.",
             )
             .figure("worst_quality", self.worst, "")
             .figure("ka_links", ka as f64, ""),

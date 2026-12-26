@@ -950,7 +950,7 @@ export function createTools(world, globe, extras = {}) {
 
     tools.run_screening = {
       description:
-        "Sweep every craft in the fleet against the tracked public catalogue for the next 24 hours and return the close approaches. Tens of seconds. Miss distances, not probabilities, unless this console's scripts have replaced the screening algorithm with one that has covariance. Runs without moving the operator off what they are looking at.",
+        "Sweep every craft in the fleet against the tracked public catalogue for the next 24 hours and return the close approaches. Tens of seconds. Each carries a miss distance and, as pc, a collision probability estimated from the age of the public elements. Call it an estimate when quoting it. Runs without moving the operator off what they are looking at.",
       schema: object({}),
       run: () => authoring.screen(),
     };

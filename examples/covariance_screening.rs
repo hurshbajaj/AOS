@@ -53,8 +53,8 @@ impl Script for Report {
         Manifest::new(
             "od_screening",
             "OD screening",
-            "Replaces the console's conjunction screening with one that reports a probability of \
-             collision from the operator's own covariance, and its drag model with a table fitted \
+            "Replaces the console's conjunction screening with one that works out the \
+             probability of collision from the operator's own covariance, and its drag model with a table fitted \
              to the same fleet.",
         )
         .glyph("✦")
@@ -93,9 +93,8 @@ impl Script for Report {
         }
         Some(Answer::new(
             "This console screens with the operator's own orbit determination, so encounters \
-             carry a probability of collision rather than a bare miss distance. The console's \
-             default refuses to quote one, correctly, because public two-line elements have no \
-             covariance to compute it from.",
+             carry a probability of collision based on measured covariance. The console's \
+             default estimates it from the age of the public elements instead.",
         ))
     }
 }

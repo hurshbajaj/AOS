@@ -14,7 +14,7 @@ thing anybody copies.
 | [`conjunction_watch.rs`](conjunction_watch.rs) | Screening: timers on the wall clock, `on_screening`, `on_conjunction`, subjects for click-through, sticky alarms |
 | [`auroral_drag.rs`](auroral_drag.rs) | Composed footprints, magnetic coordinates, intensity driven by a live measurement, drag multipliers, subsystem flags, `on_weather`, injecting and clearing |
 | [`own_fleet.rs`](own_fleet.rs) | Adding craft: a Walker pattern, sun-synchronous and geostationary forms, real elements, the full platform surface, tags |
-| [`covariance_screening.rs`](covariance_screening.rs) | Replacing an algorithm: a `Screening` override that reports a real probability of collision, and an `Atmosphere` alongside it |
+| [`covariance_screening.rs`](covariance_screening.rs) | Replacing an algorithm: a `Screening` override that works out collision probability from your own covariance, and an `Atmosphere` alongside it |
 | [`link_budget.rs`](link_budget.rs) | A real Ka budget, an azimuth-dependent terrain mask, the operator's own figures, `on_select`, `on_craft`, `on_station` |
 
 Start with `storm_watch.rs`. It's read-only, so nothing it does can be wrong

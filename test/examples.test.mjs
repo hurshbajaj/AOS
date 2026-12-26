@@ -34,7 +34,7 @@ for (const name of files) {
     warnings.map((d) => `${d.line}: ${d.message}`).join(" | "),
   );
 
-  ok(`${name} opens by saying what it demonstrates`, /^\/\/ .+\n\/\/\n\/\/ Shows:/m.test(source));
+  ok(`${name} carries no commentary`, !/^\s*\/\//m.test(source));
 }
 
 console.log(failures ? `\n${failures} failed` : "\nall good");

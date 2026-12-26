@@ -684,10 +684,29 @@ env.in_view(station);             // Vec<(&Satellite, elevation_deg)>, highest f
 env.nearest_station(point);       // (&GroundStation, km)
 env.nearest_craft(point);
 
-env.summary();                    // links, degraded, capacity, at_risk, offline
+env.summary();                    // links, degraded, capacity, at_risk, offline, nav_error_m
+env.nav_error_m();                // Option<f64>, metres
 env.weather_age_days();
 env.now();
 ```
+
+`nav_error_m()` is the expected position error for a navigation user, averaged
+over the ground stations that are online. For each station it takes the
+satellites on its navigation links, works out how well they are spread across
+the sky, and multiplies that by the ranging error for the current Kp. A station
+needs at least four navigation links to count. If none has four, the result is
+`None`.
+
+Both halves of that calculation are available separately:
+
+```rust
+user_range_error_m(kp);           // ranging error for one satellite, metres
+position_dilution(&sightlines);   // Option<f64>: PDOP from directions to satellites
+```
+
+`position_dilution` takes one `Vec3` per satellite, pointing from the receiver
+to the satellite. The length does not matter. It returns `None` with fewer than
+four, or when the directions are too alike to give a fix.
 
 ### Geometry
 
@@ -702,6 +721,7 @@ point.to_ecef();
 Vec3::new(x, y, z);  .dot() .cross() .norm() .norm_sq() .unit() .distance() .angle()
 Teme(v).to_ecef(gmst);  Ecef(v).to_geo();  Ecef(v).to_teme(gmst);
 clears_earth(a, b, margin_km);
+position_dilution(&sightlines);   // Option<f64>, see Queries above
 wrap_lon(deg);
 
 DEG, EARTH_MEAN_KM, EARTH_EQUATORIAL_KM, EARTH_POLAR_KM, MU_EARTH, EARTH_E2
@@ -1205,24 +1225,53 @@ impl Screening for Mine {
         aos_sim::screening::golden_section(centre_ms, window_s, 20.0, |ms| distance(ms))
     }
 
-    // The one worth overriding: a probability, because you have a covariance
+    // How far off the elements might be, and how big the two objects are together
+    fn element_error(&self) -> ElementError {
+        ElementError { at_epoch_km: 0.3, along_per_day_km: 0.8, cross_per_day_km: 0.2 }
+    }
+
+    fn hard_body_m(&self) -> f64 { 6.0 }
+
+    // The whole calculation, if you have a covariance of your own
     fn probability(&self, encounter: &Encounter) -> Option<f64> {
         Some(aos_sim::screening::foster_probability(
             encounter.miss_km,
             self.sigma_along_km,
             self.sigma_across_km,
-            self.hard_body_radius_m,
+            self.hard_body_m(),
         ))
     }
 }
 ```
 
-By default, `probability` returns `None`. That is the appropriate answer when
-you only have public orbital elements. A conjunction data message includes a
-covariance matrix, but a two-line element set does not. Without covariance, a
-calculated collision probability would look precise while having no sound
-statistical basis. If you have your own orbit-determination data, this is the
-slot where you can use it.
+Every encounter carries a probability by default. Public two-line elements do
+not include a covariance, so the default estimates one from how old the elements
+are, using `ElementError`:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `at_epoch_km` | 1.0 | Error when the elements were issued |
+| `along_per_day_km` | 2.0 | Growth per day along the track |
+| `cross_per_day_km` | 0.4 | Growth per day across it |
+
+The errors of the two objects are combined and passed to `foster_probability`
+with a combined radius of `HARD_BODY_M`, which is 10 metres. Treat the result as
+an estimate for ranking encounters: the error growth is a rule of thumb, not a
+measurement of either object.
+
+There are three levels of override. Change `element_error()` if you know how
+good your elements are, `hard_body_m()` if you know the sizes, or
+`probability()` if you have a real covariance. Returning `None` from
+`probability()` leaves encounters without one.
+
+Each encounter includes what the calculation needs:
+
+```rust
+encounter.miss_km; encounter.relative_speed_kms;
+encounter.at; encounter.in_hours;
+encounter.mine_age_days; encounter.other_age_days;   // age of each element set
+encounter.probability;                               // Option<f64>
+```
 
 The three-point fit is there for a reason. It may be tempting to simplify
 screening by filtering on the distances measured at each sample, but that
@@ -1257,10 +1306,23 @@ engine treats this as an absent object, not as an error.
 
 ### Link budget
 
-The default link calculation is a geometric approximation. It accounts for
-free-space path loss, reduces quality with elevation, and applies any effects
-from active hazards. That gives a useful overview, but it is not a complete
-link budget. Once you supply EIRP, G/T, bandwidth, and the required Eb/N0, each
+The default starts each band from a typical clear-sky margin, then takes away
+what the path costs:
+
+| Loss | Taken from | Depends on |
+|---|---|---|
+| Free space | Distance and frequency | `link.range_km`, `link.band` |
+| Oxygen and water vapour | ITU-R P.676 | Frequency, elevation, station height and latitude |
+| Rain | ITU-R P.618 and P.838, at the level exceeded 5% of the time | Frequency, elevation, station latitude |
+| Scintillation | Magnetic latitude and local time | Kp, F10.7, frequency, elevation |
+| Hazards | Whatever is active | `hazard_db` |
+
+The middle three apply only to links with a ground station at one end, and not
+to optical links. Water vapour and rain rate are climate estimates based on
+latitude, not today's weather.
+
+The clear-sky margin is still a typical figure for the band rather than one for
+your hardware. Once you supply EIRP, G/T, bandwidth, and the required Eb/N0, each
 quality bar can represent an actual margin in decibels.
 
 ```rust
@@ -1279,7 +1341,7 @@ impl LinkBudget for Mine {
 ```
 
 `bands()` is important. Links using bands you have not listed continue to
-use the console's geometric quality calculation. They will not be evaluated
+use the console's default calculation. They will not be evaluated
 with a link budget intended for a different carrier band.
 
 ### Atmosphere
@@ -1428,9 +1490,10 @@ impl Script for ConjunctionWatch {
                 if e.miss_km < 1.0 { Level::Alarm } else { Level::Warning },
                 format!("{} close approach", e.mine_name),
                 format!(
-                    "{:.2} km from {} at {:.1} km/s, in {:.1} hours. No probability: \
-                     the elements carry no covariance.",
+                    "{:.2} km from {} at {:.1} km/s, in {:.1} hours. Collision \
+                     chance {:.1e}.",
                     e.miss_km, e.other_name, e.relative_speed_kms, e.in_hours,
+                    e.probability.unwrap_or(0.0),
                 ),
             )
             .about(Subject::Encounter { mine: e.mine.clone(), other: e.other.clone() })
