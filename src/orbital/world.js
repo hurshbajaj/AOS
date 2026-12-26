@@ -1,4 +1,5 @@
 import { CONSTELLATIONS, GROUND_STATIONS, buildFleet, sceneRadius } from "./data.js";
+import { navErrorM } from "./nav.js";
 import { propagateAt } from "./catalogue.js";
 
 const DEG = Math.PI / 180;
@@ -167,6 +168,7 @@ export class World extends EventTarget {
       load: 0,
     }));
     this.hazards = [];
+    this.kp = 0;
     this.time = 0;
     this.rate = 1;
     this.epoch = Date.now();
@@ -521,6 +523,7 @@ export class World extends EventTarget {
       atRisk,
       offline,
       navCoverage: navFixes.length ? solvable / navFixes.length : 0,
+      navErrorM: navErrorM(this.stations, this.links, this.kp),
       capacity: total ? this.links.reduce((sum, link) => sum + link.quality, 0) / total : 0,
     };
   }

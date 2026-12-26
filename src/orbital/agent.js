@@ -116,7 +116,7 @@ export function interpret(text, tools) {
   if (/^(status|report|summary|how are we|sitrep)/.test(lower)) {
     const summary = tools.network_summary();
     return {
-      reply: `${summary.total} links up, ${summary.degraded} degraded. ${summary.atRisk} craft off nominal, ${summary.offline} gateway${summary.offline === 1 ? "" : "s"} offline. Mean link quality ${Math.round(summary.capacity * 100)}%, navigation fix coverage ${Math.round(summary.navCoverage * 100)}%.`,
+      reply: `${summary.total} links up, ${summary.degraded} degraded. ${summary.atRisk} craft off nominal, ${summary.offline} gateway${summary.offline === 1 ? "" : "s"} offline. Mean link quality ${Math.round(summary.capacity * 100)}%, navigation error ${summary.navErrorM === null ? "no fix" : `${summary.navErrorM.toFixed(1)} m`}.`,
       meta: "network_summary()",
     };
   }

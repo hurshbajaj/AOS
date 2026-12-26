@@ -998,7 +998,7 @@ const stats = [
   { id: "links", label: "Links", warn: () => false },
   { id: "degraded", label: "Degraded", warn: (summary) => summary.degraded > 0 },
   { id: "quality", label: "Quality", warn: (summary) => summary.capacity < 0.85 },
-  { id: "nav", label: "Nav fix", warn: (summary) => summary.navCoverage < 1 },
+  { id: "nav", label: "Nav error", warn: (summary) => summary.navErrorM === null || summary.navErrorM > 100 },
 ].map((stat) => {
   const node = document.createElement("div");
   node.className = "stat";
@@ -1014,7 +1014,7 @@ function paintStats() {
     links: String(summary.total),
     degraded: String(summary.degraded),
     quality: `${Math.round(summary.capacity * 100)}%`,
-    nav: `${Math.round(summary.navCoverage * 100)}%`,
+    nav: summary.navErrorM === null ? "no fix" : `${summary.navErrorM.toFixed(1)} m`,
   };
   for (const stat of stats) {
     stat.value.textContent = text[stat.id];

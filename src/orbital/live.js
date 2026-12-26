@@ -41,6 +41,7 @@ export function applyLive(world, { weather, prediction }, date = new Date()) {
   const made = [];
 
   const kp = weather?.now?.kp ?? null;
+  world.kp = kp ?? 0;
   if (kp !== null && kp >= 4) {
     const where = stormPosition(kp, date);
     made.push(

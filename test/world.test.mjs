@@ -17,7 +17,7 @@ check("nav links", kinds.has("nav"));
 check("feeder links", kinds.has("feeder"));
 
 const base = w.summary();
-check("clean baseline", base.degraded === 0 && base.atRisk === 0, `q=${base.capacity.toFixed(2)} nav=${base.navCoverage.toFixed(2)}`);
+check("clean baseline", base.degraded === 0 && base.atRisk === 0, `q=${base.capacity.toFixed(2)} nav=${base.navErrorM === null ? "none" : base.navErrorM.toFixed(1) + " m"}`);
 
 const before = w.satellites[0].u;
 for (let i = 0; i < 60; i++) w.tick(1/60 * 60);
