@@ -2,9 +2,11 @@ import { Sky } from "../profile/sky.js";
 import { closeAperture, openAperture, originOf } from "../aperture.js";
 import { ambient, markHandoff } from "../ambient.js";
 import { catalogueGroup } from "../orbital/catalogue.js";
-import { gapsIn, schedule } from "./geometry.js";
+import { contactSeconds, gapsIn, schedule } from "./geometry.js";
 import { BANDS, CIRCULARS, STATIONS, bandOf, checkStation, fetchSites, loadPicks, loadStations, pushPicks, pushSites, savePicks, saveStations } from "./stations.js";
-import { renderCraft, renderPasses, renderSky, renderStations, renderSummary, renderTimeline } from "./view.js";
+import { ink, inkNumbers, renderCraft, renderPasses, renderSky, renderStations, renderSummary, renderTimeline } from "./view.js";
+import { renderGaps, renderRibbon, renderShare, renderWindow } from "./coverage.js";
+import { contributionOf, depthOf, fragileSeconds, gapStats } from "../coverage/network.js";
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -16,12 +18,17 @@ const where = {
   timeline: $("[data-timeline]"),
   list: $("[data-list]"),
   detail: $("[data-detail]"),
+  ribbon: $("[data-ribbon]"),
+  gaps: $("[data-gaps]"),
+  share: $("[data-share]"),
   status: $("[data-status]"),
   back: $("[data-back]"),
   loader: $("[data-loader]"),
   loaderFill: $("[data-loader-fill]"),
   loaderStatus: $("[data-loader-status]"),
 };
+
+const SLOTS = 720;
 
 function opening(fraction, text) {
   if (!where.loader) {
@@ -143,6 +150,7 @@ const PAGE = 60;
 const OPEN_SITES = ["METSAHOVI", "EFFELSBERG", "FORTALEZA", "HARTRAO"];
 
 const state = {
+  view: "passes",
   sites: [...STATIONS, ...loadStations()],
   account: false,
   adding: false,
@@ -172,6 +180,76 @@ const state = {
   ready: false,
 };
 
+function showView() {
+  document.body.dataset.view = state.view;
+}
+
+function setView(view) {
+  if (view === state.view) {
+    return;
+  }
+  state.view = view;
+  turn();
+}
+
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const EASE = "cubic-bezier(0.22, 0.61, 0.36, 1)";
+let turning = 0;
+let leaving = [];
+
+const panelsOf = (view) => [...document.querySelectorAll(`.range__swap[data-swap="${view}"] > .panel`)];
+
+async function turn() {
+  turning += 1;
+  const mine = turning;
+  const shown = document.body.dataset.view;
+  if (!calm.matches) {
+    const fading = [...panelsOf(shown).map((panel) => panel.firstElementChild), where.summary.querySelector(".range__facts")];
+    leaving.push(
+      ...fading.filter(Boolean).map((node) => node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, easing: "ease-out", fill: "forwards" })),
+    );
+    await new Promise((done) => setTimeout(done, 130));
+    if (mine !== turning) {
+      return;
+    }
+  }
+
+  const summary = where.summary.parentElement;
+  const was = [summary, ...panelsOf(shown)].map((panel) => panel.offsetHeight);
+  leaving.forEach((one) => one.cancel());
+  leaving = [];
+  showView();
+  if (state.ready) {
+    told();
+  }
+  state.drawn = state.drawn && state.view !== "passes";
+  draw(paintView);
+  if (calm.matches) {
+    return;
+  }
+
+  const panels = [summary, ...panelsOf(state.view)];
+  panels.slice(0, 2).forEach((panel, at) => {
+    const to = panel.offsetHeight;
+    if (was[at] && Math.abs(was[at] - to) > 1) {
+      panel.animate([{ height: `${was[at]}px` }, { height: `${to}px` }], { duration: 340, easing: EASE });
+    }
+  });
+  for (const panel of panels) {
+    inkNumbers(panel);
+  }
+  for (const panel of panels.slice(1)) {
+    [...panel.firstElementChild.children].filter((node) => !node.classList.contains("range__sky-hold")).slice(0, 16).forEach((node, at) => {
+      node.animate(
+        [{ opacity: 0, transform: "translateX(-8px)" }, { opacity: 1, transform: "none" }],
+        { duration: 300, delay: at * 18, easing: EASE, fill: "backwards" },
+      );
+    });
+  }
+}
+
+showView();
+
 document.body.classList.add("is-arriving");
 const settle = () => document.body.classList.remove("is-arriving");
 let settled = setTimeout(settle, 25_000);
@@ -180,6 +258,13 @@ let worker = null;
 
 function say(text, tone = "") {
   where.status.textContent = text;
+  where.status.dataset.tone = tone;
+}
+
+function tally(text, tone) {
+  if (where.status.textContent !== text) {
+    ink(where.status, text);
+  }
   where.status.dataset.tone = tone;
 }
 
@@ -306,16 +391,24 @@ function toggleCraft(id) {
   run();
 }
 
-function draw() {
+function chosenCraft() {
+  return state.pool.filter((one) => state.craft.has(one.id));
+}
+
+function focused() {
+  const picked = chosenCraft();
+  return picked.find((one) => one.id === state.focus) ?? picked[0] ?? null;
+}
+
+function draw(part = paint) {
   try {
-    paint();
+    part();
   } catch (error) {
     say(`The panel could not be drawn: ${String(error?.message ?? error)}`, "bad");
   }
 }
 
 function paint() {
-  const chosen = state.sites.filter((station) => state.stations.has(station.id));
   const atSites = where.stations.scrollTop;
   renderStations(where.stations, {
     stations: state.siteResults,
@@ -374,6 +467,19 @@ function paint() {
   });
   where.craft.scrollTop = held;
 
+  paintView();
+}
+
+function paintView() {
+  const chosen = state.sites.filter((station) => state.stations.has(station.id));
+  if (state.view === "coverage") {
+    paintCoverage(chosen);
+    return;
+  }
+  paintPasses(chosen);
+}
+
+function paintPasses(chosen) {
   renderSummary(where.summary, {
     passes: state.passes,
     dropped: state.dropped,
@@ -387,12 +493,12 @@ function paint() {
     onBand: (id) => {
       state.band = bandOf(id);
       keepPicks();
-      draw();
+      draw(paintView);
     },
     onHours: (hours) => {
       state.hours = hours;
       keepPicks();
-      draw();
+      draw(paintView);
       run();
     },
   });
@@ -426,6 +532,51 @@ function paint() {
   if (begin) {
     afterOpening(begin);
   }
+}
+
+function paintCoverage(chosen) {
+  const one = focused();
+  const mine = one ? state.passes.filter((pass) => pass.craft === one.id) : [];
+  const gaps = one ? gapsIn(mine, state.from, state.until) : [];
+  const window = Math.max(0, state.until - state.from);
+  const stats = gapStats(gaps, window);
+  const depth = one ? depthOf(mine, state.from, state.until, SLOTS) : new Uint16Array(SLOTS);
+
+  renderWindow(where.summary, {
+    stats,
+    antennaS: contactSeconds(mine),
+    fragileS: fragileSeconds(depth, state.from, state.until),
+    craft: state.craft.size,
+    stations: chosen.length,
+    hours: state.hours,
+    ready: state.ready && Boolean(one) && chosen.length > 0,
+    onHours: (hours) => {
+      state.hours = hours;
+      keepPicks();
+      draw(paintView);
+      run();
+    },
+  });
+
+  renderRibbon(where.ribbon, {
+    craft: one,
+    passes: state.passes,
+    from: state.from,
+    until: state.until,
+  });
+
+  renderGaps(where.gaps, {
+    gaps,
+    craftName: one?.name ?? "",
+    ready: state.ready && Boolean(one) && chosen.length > 0,
+  });
+
+  renderShare(where.share, {
+    rows: contributionOf(mine, [...state.stations]),
+    sites: state.sites,
+    windowS: window / 1000,
+    ready: state.ready && chosen.length > 0,
+  });
 }
 
 function shape(set) {
@@ -499,16 +650,28 @@ function pick(id) {
   draw();
 }
 
+function told() {
+  if (state.view === "coverage") {
+    const one = focused();
+    const mine = one ? state.passes.filter((pass) => pass.craft === one.id) : [];
+    const reach = gapStats(gapsIn(mine, state.from, state.until), state.until - state.from).reach;
+    tally(`${(reach * 100).toFixed(1)}% Covr.`, reach >= 0.5 ? "good" : "warn");
+    return;
+  }
+  tally(`${state.passes.length} Passes`, "good");
+}
+
 function run(attempt = 1) {
   if (state.running) {
     state.queued = true;
     return;
   }
   const stations = state.sites.filter((station) => state.stations.has(station.id));
-  const craft = state.pool.filter((one) => state.craft.has(one.id));
+  const craft = chosenCraft();
   if (!stations.length || !craft.length) {
     state.passes = [];
     state.dropped = [];
+    state.ready = false;
     say(stations.length ? "Pick a spacecraft." : "Pick a station.");
     opened();
     draw();
@@ -588,10 +751,13 @@ function run(attempt = 1) {
       if (!state.passes.some((pass) => pass.id === state.selected)) {
         state.selected = worthSeeing(state.passes);
       }
-      say(`${state.passes.length} passes in ${state.hours} hours.`, "good");
+      if (!state.craft.has(state.focus)) {
+        state.focus = chosenCraft()[0]?.id ?? null;
+      }
+      state.ready = true;
+      told();
       opening(1, "Ready");
       opened();
-      state.ready = true;
     } catch (error) {
       say(`The passes came back unreadable: ${String(error?.message ?? error)}`, "bad");
       opened();

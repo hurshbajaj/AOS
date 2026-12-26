@@ -3,7 +3,7 @@ import { compass, contactSeconds, coverageSeconds, dopplerHz, freeSpaceLossDb } 
 
 const NS = "http://www.w3.org/2000/svg";
 
-const el = (tag, className, text) => {
+export const el = (tag, className, text) => {
   const node = document.createElement(tag);
   if (className) {
     node.className = className;
@@ -14,7 +14,7 @@ const el = (tag, className, text) => {
   return node;
 };
 
-const ink = (node, text, from = 0) => {
+export const ink = (node, text, from = 0) => {
   node.replaceChildren();
   const words = String(text).split(" ");
   let index = from;
@@ -37,7 +37,32 @@ const ink = (node, text, from = 0) => {
   return node;
 };
 
-const svg = (tag, attrs = {}) => {
+export function inkNumbers(root) {
+  const floor = globalThis.innerHeight ?? 900;
+  let shown = 0;
+  let last = null;
+  let line = -1;
+  for (const node of root.querySelectorAll("span, h2, p")) {
+    if (shown >= 90) {
+      return;
+    }
+    if (node.children.length || !/\d/.test(node.textContent) || node.closest(".ink__word, .ink, .range__note")) {
+      continue;
+    }
+    const top = Math.round(node.getBoundingClientRect().top);
+    if (top > floor) {
+      return;
+    }
+    if (last === null || Math.abs(top - last) > 4) {
+      line += 1;
+      last = top;
+    }
+    ink(node, node.textContent, Math.min(line * 2, 24));
+    shown += 1;
+  }
+}
+
+export const svg = (tag, attrs = {}) => {
   const node = document.createElementNS(NS, tag);
   for (const [key, value] of Object.entries(attrs)) {
     node.setAttribute(key, String(value));
@@ -45,10 +70,10 @@ const svg = (tag, attrs = {}) => {
   return node;
 };
 
-const clock = (ms) =>
+export const clock = (ms) =>
   new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 
-const spell = (seconds) => {
+export const spell = (seconds) => {
   const whole = Math.round(seconds);
   if (whole < 60) {
     return `${whole}s`;
@@ -678,7 +703,7 @@ export function renderSky(root, { pass, station, band, intro = false }) {
   const facts = el("div", "range__facts");
   let moved = 0;
   const put = (key, value, tone) => {
-    const fresh = before.size > 0 && before.has(key) && before.get(key) !== String(value).trim();
+    const fresh = before.size > 0 && before.get(key) !== String(value).trim();
     const row = el("div", `range__fact${tone ? ` is-${tone}` : ""}`);
     row.append(el("span", "range__fact-key", key));
     const shown = el("span", "range__fact-value");
@@ -897,7 +922,7 @@ export function renderPasses(root, { passes, selected, dropped, band, onPick }) 
   }
 }
 
-function heldValues(root) {
+export function heldValues(root) {
   const out = new Map();
   for (const row of root.querySelectorAll?.(".range__fact") ?? []) {
     const key = row.querySelector(".range__fact-key")?.textContent?.trim();
@@ -951,7 +976,7 @@ export function renderSummary(root, { passes, dropped, gaps, stations, from, unt
   const facts = el("div", "range__facts range__facts--wide");
   let moved = 0;
   const put = (key, value, tone) => {
-    const fresh = before.size > 0 && before.has(key) && before.get(key) !== String(value).trim();
+    const fresh = before.size > 0 && before.get(key) !== String(value).trim();
     const row = el("div", `range__fact${tone ? ` is-${tone}` : ""}`);
     row.append(el("span", "range__fact-key", key));
     const shown = el("span", "range__fact-value");

@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="styles/loader.css">
     <link rel="stylesheet" href="styles/core.css">
     <link rel="stylesheet" href="styles/passes.css">
+    <link rel="stylesheet" href="styles/coverage.css">
     <script type="module" src="src/passes/main.js"></script>
   </head>
   <body class="core range">
@@ -41,18 +42,37 @@
         <section class="panel panel--summary" aria-label="The window">
           <div class="panel__body" data-summary></div>
         </section>
-        <section class="panel panel--timeline" aria-label="Passes over the window">
-          <div class="panel__body" data-timeline></div>
-        </section>
-        <section class="panel panel--list" aria-label="Every pass">
-          <div class="panel__body" data-list></div>
-        </section>
+
+        <div class="range__swap" data-swap="passes">
+          <section class="panel panel--timeline" aria-label="Passes over the window">
+            <div class="panel__body" data-timeline></div>
+          </section>
+          <section class="panel panel--list" aria-label="Every pass">
+            <div class="panel__body" data-list></div>
+          </section>
+        </div>
+
+        <div class="range__swap" data-swap="coverage">
+          <section class="panel panel--ribbon" aria-label="Coverage over the window">
+            <div class="panel__body" data-ribbon></div>
+          </section>
+          <section class="panel panel--gaps" aria-label="Every blind stretch">
+            <div class="panel__body" data-gaps></div>
+          </section>
+        </div>
       </section>
 
       <aside class="rail rail--right">
-        <section class="panel panel--detail" aria-label="The chosen pass">
-          <div class="panel__body" data-detail></div>
-        </section>
+        <div class="range__swap" data-swap="passes">
+          <section class="panel panel--detail" aria-label="The chosen pass">
+            <div class="panel__body" data-detail></div>
+          </section>
+        </div>
+        <div class="range__swap" data-swap="coverage">
+          <section class="panel panel--share" aria-label="What each station carries">
+            <div class="panel__body" data-share></div>
+          </section>
+        </div>
       </aside>
     </main>
 

@@ -2,7 +2,7 @@ import { install, textOf } from "./dom-shim.mjs";
 
 install();
 
-const { altitudeOf, bend, nearestOnTrack, orient, renderCraft, renderSky, renderStations, shellOf, wedgeOf } = await import("../src/passes/view.js");
+const { altitudeOf, bend, nearestOnTrack, orient, renderCraft, renderSky, renderStations, renderSummary, shellOf, wedgeOf } = await import("../src/passes/view.js");
 const { flush } = await import("./dom-shim.mjs");
 const { STATIONS, checkStation, loadStations, saveStations } = await import("../src/passes/stations.js");
 
@@ -426,6 +426,30 @@ const find = (node, className, out = []) => {
   const short = bend([[0, 0], [10, 0]], [[0, 10], [5, 10], [10, 10]], 1);
   ok("tracks of different lengths still land on the longer one", short.length === 3);
   ok("and land on it exactly", short.every(([x, y], at) => near(y, 10) && near(x, [0, 5, 10][at])));
+}
+
+{
+  const MINUTE = 60_000;
+  const T0 = Date.UTC(2026, 11, 25, 0, 0, 0);
+  const UNTIL = T0 + 24 * 60 * MINUTE;
+  const node = document.createElement("div");
+  renderSummary(node, {
+    passes: [{ id: "p1", rise: T0, set: T0 + 10 * MINUTE, closingKms: -6, openingKms: 6, peakElevation: 40 }],
+    dropped: [],
+    gaps: [],
+    stations: [{ id: "s1", name: "METSAHOVI" }],
+    from: T0,
+    until: UNTIL,
+    band: { id: "s", name: "S", downHz: 2.2e9 },
+    bands: [{ id: "s", name: "S" }, { id: "x", name: "X" }],
+    hours: 24,
+    onBand: () => {},
+    onHours: () => {},
+  });
+
+  const groups = find(node, "range__segmented");
+  ok("the window and band controls are still there", groups.length === 2);
+  ok("the pass count is still reported", flat(node).includes("Passes"));
 }
 
 console.log(failures ? `\n${failures} failing` : "\nall good");

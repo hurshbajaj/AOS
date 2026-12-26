@@ -791,8 +791,10 @@
 
 .range .rail--left .panel:nth-child(2) { animation-delay: 70ms; }
 .range .panel--summary { animation-delay: 40ms; }
-.range .panel--timeline { animation-delay: 110ms; }
-.range .panel--list { animation-delay: 170ms; }
+.range .panel--timeline,
+.range .panel--ribbon { animation-delay: 110ms; }
+.range .panel--list,
+.range .panel--gaps { animation-delay: 170ms; }
 .range .rail--right .panel { animation-delay: 220ms; }
 
 .range.is-arriving .panel__body > * {
@@ -845,4 +847,17 @@
 .range__fact-value .ink {
   animation-duration: 520ms;
   animation-delay: calc(var(--i) * 32ms);
+}
+
+.range__swap {
+  display: contents;
+}
+
+.range[data-view="passes"] .range__swap[data-swap="coverage"],
+.range[data-view="coverage"] .range__swap[data-swap="passes"] {
+  display: none;
+}
+
+.range:not(.is-arriving) .range__swap > .panel {
+  animation: none;
 }
