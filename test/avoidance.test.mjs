@@ -104,6 +104,36 @@ const ok = (label, pass, detail = "") => {
   ok("and lands under the threshold", fix.after < ACT_ABOVE, fix.after.toExponential(2));
   ok("by opening the miss distance", fix.missKm > Math.hypot(0.12, 0.05), `${fix.missKm.toFixed(2)} km`);
   ok("with a burn worth flying", fix.dvMs > 0 && fix.dvMs < 1, `${(fix.dvMs * 100).toFixed(2)} cm/s`);
+  const mu = 398600.4418;
+  const radius = 6900;
+  const speed = Math.sqrt(mu / radius);
+  const slide = (dvKms) => {
+    let [x, y, vx, vy] = [radius, 0, 0, speed + dvKms];
+    const step = 5;
+    const pull = (px, py) => {
+      const cube = Math.hypot(px, py) ** 3;
+      return [(-mu * px) / cube, (-mu * py) / cube];
+    };
+    const spans = Math.round((4 * 2 * Math.PI * Math.sqrt(radius ** 3 / mu)) / step);
+    for (let at = 0; at < spans; at += 1) {
+      const [ax, ay] = pull(x, y);
+      vx += (ax * step) / 2;
+      vy += (ay * step) / 2;
+      x += vx * step;
+      y += vy * step;
+      const [bx, by] = pull(x, y);
+      vx += (bx * step) / 2;
+      vy += (by * step) / 2;
+    }
+    return Math.atan2(y, x) * radius;
+  };
+  const still = slide(0);
+  ok("speeding up leaves a craft behind where it would have been", slide(0.001) < still);
+  ok("and slowing down puts it ahead", slide(-0.001) > still);
+  const ahead = solveNudge({ ...risky, missVec: { x: -0.12, y: 0.05, z: 0 } });
+  const behind = solveNudge({ ...risky, missVec: { x: 0.12, y: 0.05, z: 0 } });
+  ok("so moving ahead is a retrograde burn", ahead.direction === "retrograde", ahead.direction);
+  ok("and dropping back is a prograde one", behind.direction === "prograde", behind.direction);
   ok("named as prograde or retrograde", fix.direction === "prograde" || fix.direction === "retrograde", fix.direction);
   ok("and the displacement it buys is consistent with the burn", Math.abs(driftFromBurn(fix.dvMs, lead) - fix.driftM) < 1e-6);
 

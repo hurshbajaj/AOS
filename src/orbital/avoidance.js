@@ -127,7 +127,7 @@ export function solveNudge({
       best = {
         metres,
         dvMs,
-        direction: way > 0 ? "prograde" : "retrograde",
+        direction: way > 0 ? "retrograde" : "prograde",
         missKm: missAfterNudge(missVec, alongUnit, metres),
         after: pcAt(metres),
       };
