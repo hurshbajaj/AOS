@@ -340,30 +340,6 @@ createServer(async (request, response) => {
     await chat(request, response, searchParams.has("probe") || request.method === "GET");
     return;
   }
-  if (pathname === "/api/letter/preview") {
-    if (process.env.LETTER_PREVIEW !== "1") {
-      json(response, 404, { error: "No such endpoint." });
-      return;
-    }
-    const { html, plain, subjectFor } = await import("./letter.mjs");
-    const letter = {
-      name: searchParams.get("name") || "Hursh B",
-      code: searchParams.get("code") || "963871",
-      kind: searchParams.get("kind") === "alt" ? "alt" : "new",
-      minutes: Number(searchParams.get("minutes")) || 5,
-      to: searchParams.get("to") || "hb.alt.2011@gmail.com",
-    };
-    if (searchParams.get("format") === "text") {
-      response
-        .writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" })
-        .end(`Subject: ${subjectFor(letter.code)}\n\n${plain(letter)}`);
-      return;
-    }
-    response
-      .writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" })
-      .end(html(letter));
-    return;
-  }
   if (pathname === "/api/scripting/aos-sim.tar.gz") {
     await contract(response);
     return;
