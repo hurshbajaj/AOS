@@ -34,11 +34,11 @@ const cameFrom = (() => {
   return "/core";
 })();
 
-const BACK = { "/core": "Core", "/console": "Console", "/": "Deck", "/profile": "Profile", "/passes": "Range" };
+const BACK = { "/core": "Core", "/console": "Console", "/": "Deck", "/profile": "Profile", "/passes": "Range", "/nudge": "Nudge" };
 where.back.lastChild.textContent = ` ${BACK[cameFrom] ?? "Back"}`;
 where.back.setAttribute("aria-label", `Back to ${BACK[cameFrom] ?? "where you came from"}`);
 
-const ARRIVES = { "/core": "core:enter", "/console": "orbital:enter", "/passes": "passes:enter", "/profile": "profile:enter" };
+const ARRIVES = { "/core": "core:enter", "/console": "orbital:enter", "/passes": "passes:enter", "/nudge": "nudge:enter", "/profile": "profile:enter" };
 
 where.back.addEventListener("click", async (event) => {
   const origin = originOf(event.currentTarget);

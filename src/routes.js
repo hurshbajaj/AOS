@@ -4,4 +4,5 @@ export const ROUTES = {
   orbital: "/console",
   core: "/core",
   passes: "/passes",
+  nudge: "/nudge",
 };

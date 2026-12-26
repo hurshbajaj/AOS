@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <script src="src/device-gate.js"></script>
+    <script src="src/slit-arrive.js" data-key="nudge:enter"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>AOS — Nudge</title>
+    <meta name="theme-color" content="#000000">
+    <meta name="robots" content="noindex">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%23000'/%3E%3Ccircle cx='50' cy='50' r='42' fill='none' stroke='%23fff' stroke-width='6'/%3E%3Cellipse cx='50' cy='50' rx='46' ry='17' fill='none' stroke='%23fff' stroke-width='4' transform='rotate(-28 50 50)'/%3E%3C/svg%3E">
+    <link rel="preload" href="assets/fonts/AOSConsole-Black.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="assets/fonts/AOSConsole-Regular.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="assets/fonts/AOSConsole-Medium.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="styles/fonts.css">
+    <link rel="stylesheet" href="styles/base.css">
+    <link rel="stylesheet" href="styles/loader.css">
+    <link rel="stylesheet" href="styles/core.css">
+    <link rel="stylesheet" href="styles/nudge.css">
+    <script type="module" src="src/nudge/main.js"></script>
+  </head>
+  <body class="core nudge">
+    <canvas class="sky" data-sky aria-hidden="true"></canvas>
+
+    <header class="bar">
+      <button class="bar__back" type="button" data-back aria-label="Back">
+        <span aria-hidden="true">&#8592;</span> Back
+      </button>
+      <p class="bar__mark">AOS <span>Nudge</span></p>
+    </header>
+
+    <main class="nudge__stage" data-work>
+      <div class="nudge__field" data-field></div>
+      <aside class="nudge__side" data-side>
+        <section class="nudge__say" data-say aria-label="The burn"></section>
+        <div class="nudge__globe" data-globe aria-hidden="true"></div>
+        <div class="nudge__deck" data-play></div>
+      </aside>
+      <section class="nudge__when" data-when aria-label="When to burn"></section>
+    </main>
+
+    <div class="loader" data-loader role="progressbar" aria-label="Opening Nudge" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <p class="loader__mark">AOS</p>
+      <span class="loader__track"><span class="loader__fill" data-loader-fill></span></span>
+      <p class="loader__status" data-loader-status>Opening Nudge</p>
+    </div>
+
+    <noscript><p class="noscript">The manoeuvre planner needs JavaScript.</p></noscript>
+  </body>
+</html>

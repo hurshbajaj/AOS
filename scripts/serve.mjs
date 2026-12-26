@@ -47,6 +47,7 @@ const PAGES = new Map([
   ["/device", "/device.html"],
   ["/docs", "/docs.html"],
   ["/passes", "/passes.html"],
+  ["/nudge", "/nudge.html"],
 ]);
 
 const MOVED = new Map([
@@ -57,6 +58,7 @@ const MOVED = new Map([
   ["/device.html", "/device"],
   ["/docs.html", "/docs"],
   ["/passes.html", "/passes"],
+  ["/nudge.html", "/nudge"],
 ]);
 
 const tidy = (pathname) => pathname.replace(/\/+$/, "") || "/";
