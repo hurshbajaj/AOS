@@ -2279,6 +2279,13 @@
 
 .screen__dot {
   fill: var(--white-40);
+  transition: r 260ms var(--ease-out), fill 260ms ease;
+}
+
+.screen__dot.is-called,
+.screen__dot.is-alert.is-called {
+  fill: var(--white);
+  r: 5.5px;
 }
 
 .screen__dot.is-alert {
@@ -2533,10 +2540,10 @@
 .screen__list {
   display: grid;
   align-content: start;
-  gap: 3px;
   min-height: 0;
+  margin: -1.5px -6px 0 0;
   overflow-y: auto;
-  padding-right: 2px;
+  padding: 0;
 }
 
 .screen__row {
@@ -2545,20 +2552,50 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 6px 9px;
-  border: 1px solid transparent;
-  border-radius: 8px;
+  padding: 8.5px 20px;
+  border: 0;
+  border-radius: 0;
   background: none;
   color: inherit;
   font: inherit;
   text-align: left;
+  position: relative;
   cursor: pointer;
-  transition: border-color 160ms ease, background-color 160ms ease;
+  transition: opacity 260ms ease;
 }
 
-.screen__row:hover {
-  border-color: var(--hair);
-  background: rgb(255 255 255 / 0.04);
+.screen__list:has(.screen__row:hover) .screen__row:not(:hover) { opacity: 0.36; }
+
+.screen__row::after {
+  content: "";
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, var(--white-64), rgb(255 255 255 / 0.08));
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 420ms var(--ease-out);
+}
+
+.screen__row:hover::after,
+.screen__row:focus-visible::after { transform: none; }
+
+.screen__row:focus-visible { outline: none; }
+
+.screen__apart {
+  display: inline-block;
+  padding: 0 3px;
+  white-space: pre;
+  color: var(--white-40);
+  transition: padding 420ms var(--ease-out), color 260ms ease;
+}
+
+.screen__row:hover .screen__apart,
+.screen__row:focus-visible .screen__apart {
+  padding: 0 10px;
+  color: var(--white);
 }
 
 .screen__row.is-alert .screen__km {

@@ -919,6 +919,7 @@ export class Inspector {
       svg.append(node("line", { x1: x(h), y1: 0, x2: x(h), y2: CHART.h, class: "screen__grid" }));
     }
     const plotted = [];
+    this.dots = new Map();
     for (const row of r.encounters) {
       const dot = node("circle", {
         cx: x(row.inHours),
@@ -927,6 +928,7 @@ export class Inspector {
         class: `screen__dot${row.alert ? " is-alert" : ""}`,
       });
       svg.append(dot);
+      this.dots.set(row, dot);
       plotted.push({ row, dot, cx: x(row.inHours), cy: y(row.km) });
     }
 
@@ -1151,7 +1153,9 @@ export class Inspector {
       const line = el("button", `screen__row${row.alert ? " is-alert" : ""}`);
       line.type = "button";
       const left = el("span", "screen__rowstack");
-      left.append(el("span", "screen__pair", `${row.mineName} \u2194 ${row.name}`));
+      const pair = el("span", "screen__pair");
+      pair.append(el("span", null, row.mineName), el("span", "screen__apart", " \u2194 "), el("span", null, row.name));
+      left.append(pair);
       left.append(el("span", "screen__when", `T+${row.inHours.toFixed(2)} h`));
       const right = el("span", "screen__rowstack screen__rowstack--right");
       right.append(el("span", "screen__km", `${row.km.toFixed(2)} km`));
@@ -1162,6 +1166,9 @@ export class Inspector {
       }
       line.append(left, right);
       line.addEventListener("click", () => onFocus(row));
+      const call = (on) => this.dots?.get(row)?.classList.toggle("is-called", on);
+      line.addEventListener("pointerenter", () => call(true));
+      line.addEventListener("pointerleave", () => call(false));
       box.append(line);
     }
     if (r.total > r.encounters.length) {
