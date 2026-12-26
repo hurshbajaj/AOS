@@ -32,7 +32,7 @@ pub mod prelude {
     };
     pub use crate::sat::{Orbit, SatelliteSpec, WalkerSpec};
     pub use crate::screening::{
-        Dip, Encounter, Screening, ScreeningParams, ScreeningResult,
+        Dip, ElementError, Encounter, Screening, ScreeningParams, ScreeningResult, HARD_BODY_M,
     };
     pub use crate::script::{
         Answer, CraftEvent, HazardEvent, Manifest, Registry, Script, StationEvent,

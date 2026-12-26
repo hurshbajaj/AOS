@@ -44,6 +44,8 @@ pub struct Encounter {
     pub relative_speed_kms: f64,
     pub at: Instant,
     pub in_hours: f64,
+    pub mine_age_days: f64,
+    pub other_age_days: f64,
     pub alert: bool,
     pub probability: Option<f64>,
 }
@@ -139,8 +141,24 @@ pub trait Screening: Send {
         golden_section(centre_ms, window_s, self.params().tolerance_ms, |ms| distance(ms))
     }
 
-    fn probability(&self, _encounter: &Encounter) -> Option<f64> {
-        None
+    fn hard_body_m(&self) -> f64 {
+        HARD_BODY_M
+    }
+
+    fn element_error(&self) -> ElementError {
+        ElementError::default()
+    }
+
+    fn probability(&self, encounter: &Encounter) -> Option<f64> {
+        let (along_km, across_km) = self
+            .element_error()
+            .combined_km(encounter.mine_age_days, encounter.other_age_days);
+        Some(foster_probability(
+            encounter.miss_km,
+            along_km,
+            across_km,
+            self.hard_body_m(),
+        ))
     }
 }
 
@@ -157,6 +175,37 @@ impl Screening for DefaultScreening {
     }
 }
 
+pub const HARD_BODY_M: f64 = 10.0;
+
+#[derive(Clone, Copy, Debug)]
+pub struct ElementError {
+    pub at_epoch_km: f64,
+    pub along_per_day_km: f64,
+    pub cross_per_day_km: f64,
+}
+
+impl Default for ElementError {
+    fn default() -> Self {
+        Self { at_epoch_km: 1.0, along_per_day_km: 2.0, cross_per_day_km: 0.4 }
+    }
+}
+
+impl ElementError {
+    pub fn sigma_km(&self, age_days: f64) -> (f64, f64) {
+        let age = age_days.max(0.0);
+        (
+            self.at_epoch_km.hypot(self.along_per_day_km * age),
+            self.at_epoch_km.hypot(self.cross_per_day_km * age),
+        )
+    }
+
+    pub fn combined_km(&self, mine_days: f64, other_days: f64) -> (f64, f64) {
+        let mine = self.sigma_km(mine_days);
+        let other = self.sigma_km(other_days);
+        (mine.0.hypot(other.0), mine.1.hypot(other.1))
+    }
+}
+
 pub fn foster_probability(
     miss_km: f64,
     sigma_along_km: f64,
@@ -166,7 +215,7 @@ pub fn foster_probability(
     let sa = sigma_along_km.max(1e-6);
     let sc = sigma_across_km.max(1e-6);
     let r = radius_m / 1000.0;
-    if r <= 0.0 {
+    if !(r > 0.0) || !miss_km.is_finite() {
         return 0.0;
     }
     let (nr, nt) = (32usize, 64usize);
@@ -188,4 +237,82 @@ pub fn foster_probability(
 
 pub fn relative_speed(a: Vec3, b: Vec3) -> f64 {
     a.sub(b).norm()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(miss_km: f64, mine_age_days: f64, other_age_days: f64) -> Encounter {
+        Encounter {
+            mine: "mine".into(),
+            mine_name: "Mine".into(),
+            other: "other".into(),
+            other_name: "Other".into(),
+            group: None,
+            miss_km,
+            relative_speed_kms: 14.0,
+            at: Instant(0.0),
+            in_hours: 1.0,
+            mine_age_days,
+            other_age_days,
+            alert: miss_km <= 10.0,
+            probability: None,
+        }
+    }
+
+    fn relative(a: f64, b: f64) -> f64 {
+        ((a - b) / b).abs()
+    }
+
+    #[test]
+    fn element_error_grows_with_age() {
+        let model = ElementError::default();
+        assert_eq!(model.sigma_km(0.0), (1.0, 1.0));
+        assert_eq!(model.sigma_km(-5.0), model.sigma_km(0.0));
+        assert!(model.sigma_km(14.0).0 > model.sigma_km(7.0).0);
+        assert!(model.sigma_km(7.0).0 > model.sigma_km(7.0).1);
+        let pair = model.combined_km(0.0, 0.0);
+        assert!(relative(pair.0, 2f64.sqrt()) < 1e-9);
+        assert!(model.combined_km(0.0, 10.0).0 > model.combined_km(0.0, 1.0).0);
+    }
+
+    #[test]
+    fn the_default_screening_reports_a_probability() {
+        let screening = DefaultScreening(ScreeningParams::default());
+        let pc = screening.probability(&at(0.5, 0.0, 0.0)).unwrap();
+        assert!(pc > 0.0 && pc < 1.0, "{pc}");
+        assert!(relative(pc, 2.348_505_148_82e-5) < 1e-9, "{pc}");
+    }
+
+    #[test]
+    fn it_agrees_with_the_browser_figure() {
+        let screening = DefaultScreening(ScreeningParams::default());
+        let cases = [
+            (at(1.0, 0.6, 1.4), 9.248_642_507_15e-6),
+            (at(0.2, 3.0, 3.0), 2.630_423_473_21e-6),
+            (at(10.0, 1.0, 1.0), 6.994_491_504_11e-8),
+        ];
+        for (encounter, expected) in cases {
+            let pc = screening.probability(&encounter).unwrap();
+            assert!(relative(pc, expected) < 1e-9, "{pc} vs {expected}");
+        }
+    }
+
+    #[test]
+    fn a_closer_pass_is_a_likelier_one() {
+        let screening = DefaultScreening(ScreeningParams::default());
+        let near = screening.probability(&at(0.2, 1.0, 1.0)).unwrap();
+        let far = screening.probability(&at(2.0, 1.0, 1.0)).unwrap();
+        assert!(near > far, "{near} vs {far}");
+        assert!(screening.probability(&at(500.0, 1.0, 1.0)).unwrap() < 1e-12);
+        assert_eq!(screening.probability(&at(f64::INFINITY, 0.0, 0.0)), Some(0.0));
+    }
+
+    #[test]
+    fn a_point_target_cannot_be_hit() {
+        assert_eq!(foster_probability(1.0, 1.0, 1.0, 0.0), 0.0);
+        assert!(foster_probability(1.0, 1.0, 1.0, 40.0) > foster_probability(1.0, 1.0, 1.0, 5.0));
+        assert_eq!(HARD_BODY_M, 10.0);
+    }
 }

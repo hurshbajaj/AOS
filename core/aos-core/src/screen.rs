@@ -176,6 +176,8 @@ pub fn sweep(
             relative_speed_kms,
             at,
             in_hours: from.seconds_to(at) / 3600.0,
+            mine_age_days: mine.elements.epoch.seconds_to(from) / 86_400.0,
+            other_age_days: other.elements.epoch.seconds_to(from) / 86_400.0,
             alert: miss_km <= params.alert_km,
             probability: None,
         };

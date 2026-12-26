@@ -713,6 +713,8 @@ fn run_screen(engine: &mut Engine, hours: f64, alert_km: f64, from_ms: f64, unti
         out.field_num("relativeSpeedKms", encounter.relative_speed_kms);
         out.field_num("at", encounter.at.unix_ms());
         out.field_num("inHours", encounter.in_hours);
+        out.field_num("mineAgeDays", encounter.mine_age_days);
+        out.field_num("otherAgeDays", encounter.other_age_days);
         out.field_bool("alert", encounter.alert);
         out.field_opt_num("probability", encounter.probability);
         out.end_object();
