@@ -814,11 +814,13 @@
   to { opacity: 1; transform: none; }
 }
 
+.range__sky.is-held { visibility: hidden; }
+
 .range__sky.is-drawing .range__edge,
 .range__sky.is-drawing .range__peak,
 .range__sky.is-drawing .range__edge-label {
   animation: fade-in 420ms var(--ease-out) both;
-  animation-delay: 1500ms;
+  animation-delay: 380ms;
 }
 
 @keyframes fade-in {

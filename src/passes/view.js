@@ -159,7 +159,7 @@ export function wedgeOf(cx, cy, r, turned) {
   if (held <= 0) {
     return "";
   }
-  if (held >= 360) {
+  if (held >= 359.5) {
     return `M${cx - r} ${cy}A${r} ${r} 0 1 1 ${cx + r} ${cy}A${r} ${r} 0 1 1 ${cx - r} ${cy}Z`;
   }
   const at = (deg) => {
@@ -192,13 +192,12 @@ function sweep(plot, mid, size) {
   const done = () => {
     cancelAnimationFrame(sweeping);
     body.removeAttribute("clip-path");
-    plot.classList.remove("is-drawing");
   };
 
-  const started = performance.now();
+  const started = performance.now() - 70;
   const step = (now) => {
-    const t = Math.min(1, (now - started) / 1150);
-    const eased = 1 - (1 - t) ** 3;
+    const t = Math.min(1, (now - started) / 1600);
+    const eased = 1 - (1 - t) ** 5;
     wedge.setAttribute("d", wedgeOf(mid, mid, reach, eased * 360));
     if (t < 1) {
       sweeping = requestAnimationFrame(step);
@@ -206,11 +205,11 @@ function sweep(plot, mid, size) {
     }
     done();
   };
-  wedge.setAttribute("d", "");
-  sweeping = requestAnimationFrame(() => {
-    sweeping = requestAnimationFrame(step);
-  });
+  plot.classList.remove("is-held");
+  plot.classList.add("is-drawing");
+  step(performance.now());
   setTimeout(done, 2400);
+  setTimeout(() => plot.classList.remove("is-drawing"), 2600);
 }
 
 let lastTrack = null;
@@ -634,7 +633,7 @@ export function renderSky(root, { pass, station, band, intro = false }) {
   const mid = size / 2;
   const radius = mid - 20;
   const plot = svg("svg", {
-    class: `range__sky${intro ? " is-drawing" : ""}`,
+    class: `range__sky${intro ? " is-held" : ""}`,
     viewBox: `0 0 ${size} ${size}`,
     role: "img",
     "aria-label": `Sky track for ${pass.craftName} over ${pass.stationName}`,

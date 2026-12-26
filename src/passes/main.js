@@ -306,6 +306,14 @@ let settled = setTimeout(settle, 25_000);
 
 let worker = null;
 
+const sky = { open: false, begin: null };
+afterOpening(() =>
+  setTimeout(() => {
+    sky.open = true;
+    sky.begin?.();
+  }, 260),
+);
+
 function say(text, tone = "") {
   where.status.textContent = text;
   where.status.dataset.tone = tone;
@@ -574,13 +582,16 @@ function paintPasses(chosen) {
   const pass = state.passes.find((one) => one.id === state.selected) ?? null;
   const intro = Boolean(pass) && state.ready && !state.drawn;
   if (intro) {
-    state.drawn = true;
     clearTimeout(settled);
     settled = setTimeout(settle, 1500);
   }
   const begin = renderSky(where.detail, { pass, station: pass ? siteOf(pass.station) : null, band: state.band, intro });
-  if (begin) {
-    afterOpening(begin);
+  sky.begin = begin && (() => {
+    state.drawn = true;
+    begin();
+  });
+  if (sky.open) {
+    sky.begin?.();
   }
 }
 
