@@ -111,7 +111,7 @@
 }
 
 .stat.is-warn .stat__value {
-  color: #ff8d6b;
+  color: var(--hot);
 }
 
 .stack__rail,

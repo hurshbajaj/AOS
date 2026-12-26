@@ -31,7 +31,7 @@
 }
 
 .range__status[data-tone="good"] { color: var(--good); }
-.range__status[data-tone="warn"] { color: var(--warn); }
+.range__status[data-tone="warn"] { color: var(--heed); }
 .range__status[data-tone="bad"] { color: var(--bad); }
 
 .range__station,

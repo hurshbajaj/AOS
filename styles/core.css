@@ -444,7 +444,7 @@
 .build__state--quiet { color: var(--white-40); }
 .build__state--busy { color: var(--white-64); }
 .build__state--good { color: var(--good); }
-.build__state--warn { color: var(--warn); }
+.build__state--warn { color: var(--heed); }
 .build__state--bad { color: var(--bad); }
 
 .build__size {

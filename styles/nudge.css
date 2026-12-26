@@ -354,7 +354,7 @@
   transition: color 200ms ease;
 }
 
-.nudge__say[data-tone="warn"] .nudge__figure { color: var(--warn); }
+.nudge__say[data-tone="warn"] .nudge__figure { color: var(--heed); }
 .nudge__say[data-tone="bad"] .nudge__figure { color: var(--bad); }
 
 .nudge__ledger {
@@ -382,10 +382,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-.nudge__line .is-was { color: #ff8d6b; }
+.nudge__line .is-was { color: var(--hot); }
 .nudge__line .is-now { color: #7fd8a6; }
 .nudge__line .is-quiet { color: var(--white-40); }
-.nudge__line .is-warn { color: var(--warn); }
+.nudge__line .is-warn { color: var(--heed); }
 .nudge__line .is-bad { color: var(--bad); }
 
 .nudge__globe {

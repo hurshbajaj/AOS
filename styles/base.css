@@ -5,6 +5,8 @@
   --white-40: rgb(255 255 255 / 0.4);
   --white-16: rgb(255 255 255 / 0.16);
   --black: #000000;
+  --heed: #e6dd8f;
+  --hot: #ff8fa0;
   --glass: rgb(0 0 0 / 0.55);
   --shadow: 0 1px 14px rgb(0 0 0 / 0.6);
   --edge: clamp(20px, 3.4vw, 52px);
