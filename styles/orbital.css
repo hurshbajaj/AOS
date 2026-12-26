@@ -1265,6 +1265,9 @@
   color: var(--white-40);
 }
 
+.msg--note .msg__body { font-size: 0.6875rem; }
+.msg--note .msg__meta { font-size: 0.5625rem; }
+
 .msg--working .msg__body {
   color: var(--white-40);
   font-style: italic;
@@ -1392,6 +1395,16 @@
   font-size: 0.75rem;
   color: var(--white-40);
   transition: color 300ms var(--ease-out);
+}
+
+.boot__step--minor {
+  font-size: 0.6875rem;
+}
+
+.boot__step--minor .boot__dot {
+  width: 4px;
+  height: 4px;
+  margin-left: 1px;
 }
 
 .boot__dot {

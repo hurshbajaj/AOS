@@ -87,21 +87,4 @@ export function applyLive(world, { weather, prediction }, date = new Date()) {
   return made;
 }
 
-export function describeConditions({ weather, prediction }) {
-  const parts = [];
-  if (weather?.now) {
-    parts.push(`Kp ${weather.now.kp.toFixed(1)} (${describeKp(weather.now.kp)})`);
-  }
-  if (weather?.flares) {
-    const { c, m, x } = weather.flares;
-    parts.push(x || m || c ? `flares today C${c} M${m} X${x}` : "no flares today");
-  }
-  if (prediction) {
-    parts.push(
-      `tomorrow Kp ${prediction.kp.toFixed(1)}, storm probability ${(prediction.probability * 100).toFixed(0)}%`,
-    );
-  }
-  return parts.join(" · ") || "no live space weather";
-}
-
 export { STORM };

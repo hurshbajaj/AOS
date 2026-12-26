@@ -1550,7 +1550,7 @@ export class Chat {
     if (!quiet && !transient) {
       this.#said.push({ who, text, meta: meta ?? null, at: Date.now() });
     }
-    const line = el("li", `msg msg--${who}`);
+    const line = el("li", `msg msg--${who}${transient ? " msg--note" : ""}`);
     const name = el("span", "msg__who");
     if (who === "you") {
       name.textContent = "Operator";
@@ -1588,8 +1588,8 @@ export class Chat {
     block.append(el("p", "boot__title", "Bringing the console up"));
     const list = el("ul", "boot__list");
     const rows = new Map();
-    for (const [key, label, state = "is-waiting"] of steps) {
-      const row = el("li", `boot__step ${state}`);
+    for (const [key, label, state = "is-waiting", minor = false] of steps) {
+      const row = el("li", `boot__step ${state}${minor ? " boot__step--minor" : ""}`);
       row.append(el("span", "boot__dot"), el("span", "boot__label", label), el("span", "boot__state"));
       rows.set(key, row);
       list.append(row);

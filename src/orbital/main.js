@@ -15,7 +15,7 @@ import { fetchFleet, propagator } from "./catalogue.js";
 import { DebrisField } from "./debris.js";
 import { current as currentWeather } from "./spaceweather.js";
 import { forecast, loadModel } from "./forecast.js";
-import { applyLive, describeConditions } from "./live.js";
+import { applyLive } from "./live.js";
 import { mark, record, whoami } from "../session.js";
 import { capture, create, list, remove, rename, restore, saver } from "./instances.js";
 import { Library, create as addDocument, remove as dropDocument } from "./documents.js";
@@ -969,8 +969,7 @@ const boot = chat.boot([
   ["relay", "Handing Sybil the console", "is-running"],
   ["catalogue", "Fetching the orbital catalogue", "is-running"],
   ["weather", "Reading space weather"],
-  ["forecast", "Loading the forecast model"],
-  ["debris", "Fetching the debris catalogues"],
+  ["debris", "Fetching the debris catalogues", "is-waiting", true],
 ]);
 
 sybil.probe().then((status) => {
@@ -1223,25 +1222,22 @@ ambient({ mount: $("[data-ambient-mount]") });
   try {
     const weather = await currentWeather();
     live.weather = weather;
-    boot.done("weather", weather.live ? "live" : "cached");
     opening.reached("weather");
     let prediction = null;
-    boot.start("forecast");
     try {
       live.model = await loadModel();
       prediction = forecast(weather.days, live.model);
       live.forecast = prediction;
-      boot.done("forecast", `Kp ${prediction.kp.toFixed(1)}`);
+      boot.done("weather", `Kp ${prediction.kp.toFixed(1)}`);
       opening.reached("forecast");
     } catch (error) {
       console.warn("[aos] forecast model unavailable", error);
-      boot.fail("forecast", "unavailable");
+      boot.done("weather", weather.live ? "live" : "cached");
       opening.reached("forecast");
     }
 
     const made = applyLive(world, { weather, prediction }, new Date());
     strip.render();
-    report(`Conditions: ${describeConditions({ weather, prediction })}.`, weather.live ? "noaa swpc" : "cached");
 
     if (prediction) {
       const skill = (await loadModel()).metrics.skill.rmseOverPersistence;
@@ -1262,8 +1258,13 @@ ambient({ mount: $("[data-ambient-mount]") });
     report("Space weather feed unreachable — hazards on the stack are modelled.", "offline");
     boot.fail("weather", "offline");
     opening.reached("weather");
-    boot.fail("forecast", "no input");
     opening.reached("forecast");
+  }
+
+  const worst = [...world.hazards].sort((a, b) => b.severity - a.severity)[0];
+  if (worst) {
+    const count = world.hazards.length;
+    report(`${count} hazard${count === 1 ? "" : "s"} in play. Strongest: ${worst.label}.`);
   }
 })();
 
