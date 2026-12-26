@@ -197,7 +197,8 @@ export class Layers {
 
 const BEAT_MS = 1100;
 const BEAT_GAP_MS = 0;
-const ENTER_MS = 560;
+const ENTER_MS = 760;
+const STAGGER_MS = 130;
 const LEAVE_MS = 420;
 const SHIFT_MS = LEAVE_MS;
 const ROUND_GAP_MS = 900;
@@ -406,9 +407,10 @@ export class HazardStrip {
       shifted.push(node);
     }
 
-    for (const button of buttons) {
+    buttons.forEach((button, at) => {
+      button.style.setProperty("--wait", `${at * STAGGER_MS}ms`);
       button.classList.add("is-moving");
-    }
+    });
 
     void this.root.offsetHeight;
     requestAnimationFrame(() => {
@@ -429,7 +431,7 @@ export class HazardStrip {
         for (const button of buttons) {
           button.classList.remove("is-moving");
         }
-      }, ENTER_MS);
+      }, ENTER_MS + (buttons.length - 1) * STAGGER_MS);
     });
   }
 

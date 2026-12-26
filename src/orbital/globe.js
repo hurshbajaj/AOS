@@ -589,30 +589,44 @@ export class Globe {
         edge.name = "edge";
         mesh.add(edge);
         this.hazardLayer.add(mesh);
+        const waiting = [...this.hazardMeshes.values()].filter((one) => one.userData.born > this.#elapsed).length;
+        mesh.userData.born = this.#elapsed + waiting * 0.22 + 0.001;
         this.hazardMeshes.set(hazard.id, mesh);
       }
       const normal = new THREE.Vector3(hazard.centre.x, hazard.centre.y, hazard.centre.z).normalize();
       mesh.position.copy(normal.clone().multiplyScalar(1.015));
       mesh.lookAt(mesh.position.clone().add(normal));
 
+      const age = Math.min(1, Math.max(0, (this.#elapsed - mesh.userData.born) / 1.6));
+      const shown = 1 - (1 - age) ** 3;
       const phase = mesh.userData.phase ?? (mesh.userData.phase = Math.random() * Math.PI * 2);
       const t = this.#elapsed;
       const breathe = 1 + Math.sin(t * (0.5 + hazard.severity * 0.8) + phase) * (0.012 + hazard.severity * 0.05);
-      mesh.scale.setScalar(Math.max(hazard.radius, 0.05) * breathe);
+      mesh.scale.setScalar(Math.max(hazard.radius, 0.05) * breathe * (0.55 + 0.45 * shown));
       mesh.rotation.z = t * 0.05 * (hazard.origin === "injected" ? 1 : -0.6) + phase;
 
       const shimmer = 0.5 + 0.5 * Math.sin(t * (0.9 + hazard.severity) + phase * 1.7);
-      mesh.material.opacity = 0.08 + hazard.severity * (0.2 + shimmer * 0.12);
+      mesh.material.opacity = (0.08 + hazard.severity * (0.2 + shimmer * 0.12)) * shown;
 
       const edge = mesh.getObjectByName("edge");
-      edge.material.opacity = (hazard.origin === "injected" ? 0.95 : 0.4) * (0.68 + shimmer * 0.32);
+      edge.material.opacity = (hazard.origin === "injected" ? 0.95 : 0.4) * (0.68 + shimmer * 0.32) * shown;
       edge.rotation.z = -t * 0.14 - phase;
     }
     for (const [id, mesh] of this.hazardMeshes) {
-      if (!seen.has(id)) {
+      if (seen.has(id)) {
+        mesh.userData.gone = undefined;
+        continue;
+      }
+      mesh.userData.gone ??= this.#elapsed;
+      const left = 1 - (this.#elapsed - mesh.userData.gone) / 0.6;
+      if (left <= 0) {
         this.hazardLayer.remove(mesh);
         this.hazardMeshes.delete(id);
+        continue;
       }
+      mesh.material.opacity = Math.min(mesh.material.opacity, 0.32 * left);
+      const edge = mesh.getObjectByName("edge");
+      edge.material.opacity = Math.min(edge.material.opacity, left);
     }
   }
 
