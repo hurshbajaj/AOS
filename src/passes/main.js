@@ -4,7 +4,7 @@ import { ambient, markHandoff } from "../ambient.js";
 import { catalogueGroup } from "../orbital/catalogue.js";
 import { contactSeconds, gapsIn, schedule } from "./geometry.js";
 import { BANDS, CIRCULARS, STATIONS, bandOf, checkStation, fetchSites, loadPicks, loadStations, pushPicks, pushSites, savePicks, saveStations } from "./stations.js";
-import { ink, inkNumbers, renderCraft, renderPasses, renderSky, renderStations, renderSummary, renderTimeline } from "./view.js";
+import { ink, inkNumbers, renderCraft, renderPasses, renderSky, renderStations, renderSummary, renderTimeline, svg } from "./view.js";
 import { renderGaps, renderRibbon, renderShare, renderWindow } from "./coverage.js";
 import { contributionOf, depthOf, fragileSeconds, gapStats } from "../coverage/network.js";
 
@@ -21,6 +21,7 @@ const where = {
   ribbon: $("[data-ribbon]"),
   gaps: $("[data-gaps]"),
   share: $("[data-share]"),
+  flip: $("[data-flip]"),
   status: $("[data-status]"),
   back: $("[data-back]"),
   loader: $("[data-loader]"),
@@ -184,11 +185,60 @@ function showView() {
   document.body.dataset.view = state.view;
 }
 
+const field = [];
+
+for (let row = -2; row <= 2; row += 1) {
+  for (let col = -2; col <= 2; col += 1) {
+    if (Math.hypot(col, row) < 2.3) {
+      const node = svg("circle", { cx: 11 + col * 4.4, cy: 11 + row * 4.4, r: 1.35 });
+      field.push({ col, row, node });
+      where.flip.querySelector("[data-field]").append(node);
+    }
+  }
+}
+
+const ARCS = [
+  [[0, -1], [1, -1], [-1, 0], [2, 0], [-2, 1]],
+  [[-1, -1], [0, -1], [-2, 0], [1, 0], [2, 1]],
+  [[0, -1], [1, -1], [-2, 0], [-1, 0], [2, 0]],
+  [[0, -1], [1, -1], [2, -1], [-2, 0], [-1, 0], [0, 0], [-2, 1]],
+  [[-2, -1], [-1, -1], [0, 0], [1, 1], [2, 1]],
+  [[1, -1], [2, -1], [-1, 0], [0, 0], [1, 0], [-2, 1], [-1, 1]],
+  [[-1, -1], [0, -1], [-2, 0], [0, 0], [1, 0], [2, 1]],
+  [[2, -1], [-1, 0], [0, 0], [1, 0], [-2, 1]],
+  [[0, -1], [1, -1], [2, -1], [-1, 0], [0, 0], [-2, 1]],
+];
+let arc = null;
+
+function newTrack() {
+  const others = ARCS.filter((one) => one !== arc);
+  arc = others[Math.floor(Math.random() * others.length)];
+  for (const { col, row, node } of field) {
+    const off = Math.min(...arc.map(([x, y]) => Math.hypot(x - col, y - row)));
+    node.classList.toggle("is-track", off === 0);
+    node.style.setProperty("--off", off.toFixed(2));
+  }
+}
+
+function markView() {
+  const other = state.view === "passes" ? "Coverage" : "Passes";
+  if (state.view === "passes") {
+    newTrack();
+  }
+  where.flip.dataset.at = state.view;
+  where.flip.setAttribute("aria-label", `Show ${other.toLowerCase()}`);
+  ink(where.flip.querySelector("[data-flip-word]"), other);
+}
+
+markView();
+where.flip.addEventListener("click", () => setView(state.view === "passes" ? "coverage" : "passes"));
+
 function setView(view) {
   if (view === state.view) {
     return;
   }
   state.view = view;
+  markView();
   turn();
 }
 

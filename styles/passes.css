@@ -858,6 +858,66 @@
   display: none;
 }
 
+.range__flip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: -4px;
+  padding: 6px 12px 6px 17px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--size-label);
+  color: var(--white-64);
+  cursor: pointer;
+}
+
+.range__flip::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1px;
+  height: 16px;
+  margin-top: -8px;
+  background: var(--white-16);
+}
+
+.range__field {
+  width: 22px;
+  height: 22px;
+  fill: var(--white);
+}
+
+.range__field circle {
+  opacity: 0.24;
+  transition: opacity 260ms ease calc((3 - var(--off)) * 70ms);
+}
+
+.range__flip[data-at="passes"]:hover .range__field circle:not(.is-track) { opacity: 0.42; }
+.range__flip .range__field .is-track { opacity: 1; }
+
+.range__flip[data-at="coverage"] .range__field circle {
+  opacity: 1;
+  transition-delay: calc(var(--off) * 70ms);
+}
+
+.range__flip-word {
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 200ms ease, transform 260ms var(--ease-out);
+}
+
+.range__flip:is(:hover, :focus-visible) .range__flip-word {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .range__field circle { transition: none; }
+}
+
 .range:not(.is-arriving) .range__swap > .panel {
   animation: none;
 }
