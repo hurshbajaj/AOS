@@ -3,7 +3,7 @@ import { closeAperture, openAperture, originOf } from "../aperture.js";
 import { ambient, markHandoff } from "../ambient.js";
 import { catalogueGroup } from "../orbital/catalogue.js";
 import { gapsIn, schedule } from "./geometry.js";
-import { BANDS, CIRCULARS, STATIONS, bandOf, checkStation, fetchSites, loadStations, pushSites, saveStations } from "./stations.js";
+import { BANDS, CIRCULARS, STATIONS, bandOf, checkStation, fetchSites, loadPicks, loadStations, pushPicks, pushSites, savePicks, saveStations } from "./stations.js";
 import { renderCraft, renderPasses, renderSky, renderStations, renderSummary, renderTimeline } from "./view.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -158,6 +158,7 @@ const state = {
   shown: PAGE,
   stations: new Set(),
   craft: new Set(),
+  focus: null,
   hours: 24,
   band: bandOf("s"),
   passes: [],
@@ -203,6 +204,31 @@ function keepSites() {
   }
 }
 
+let picking = 0;
+
+function keepPicks() {
+  const picks = { stations: [...state.stations], craft: [...state.craft], focus: state.focus, hours: state.hours, band: state.band.id };
+  savePicks(picks);
+  if (!state.account) {
+    return;
+  }
+  clearTimeout(picking);
+  picking = setTimeout(() => pushPicks(picks), 500);
+}
+
+function takePicks(picks) {
+  if (!picks) {
+    return;
+  }
+  const sites = new Set(state.sites.map((one) => one.id));
+  const craft = new Set(state.pool.map((one) => one.id));
+  state.stations = new Set(picks.stations.filter((id) => sites.has(id)));
+  state.craft = new Set(picks.craft.filter((id) => craft.has(id)).slice(0, 10));
+  state.focus = state.craft.has(picks.focus) ? picks.focus : null;
+  state.hours = [6, 12, 24, 48].includes(picks.hours) ? picks.hours : state.hours;
+  state.band = bandOf(picks.band) ?? state.band;
+}
+
 function matchSites() {
   const needle = state.siteQuery.trim().toLowerCase();
   const picked = state.sites.filter((one) => state.stations.has(one.id)).map((one) => ({ ...one, picked: true }));
@@ -243,6 +269,7 @@ function addSite(fields) {
   state.stations.add(checked.station.id);
   matchSites();
   keepSites();
+  keepPicks();
   state.adding = false;
   state.draft = {};
   state.siteErrors = {};
@@ -255,6 +282,7 @@ function dropSite(id) {
   state.stations.delete(id);
   matchSites();
   keepSites();
+  keepPicks();
   draw();
   run();
 }
@@ -262,13 +290,18 @@ function dropSite(id) {
 function toggleCraft(id) {
   if (state.craft.has(id)) {
     state.craft.delete(id);
+    if (state.focus === id) {
+      state.focus = [...state.craft][0] ?? null;
+    }
   } else if (state.craft.size < 10) {
     state.craft.add(id);
+    state.focus = id;
   } else {
     say("Ten spacecraft is as many as one window will take.", "warn");
     return;
   }
   match();
+  keepPicks();
   draw();
   run();
 }
@@ -320,6 +353,7 @@ function paint() {
         state.stations.add(id);
       }
       matchSites();
+      keepPicks();
       draw();
       run();
     },
@@ -352,10 +386,12 @@ function paint() {
     hours: state.hours,
     onBand: (id) => {
       state.band = bandOf(id);
+      keepPicks();
       draw();
     },
     onHours: (hours) => {
       state.hours = hours;
+      keepPicks();
       draw();
       run();
     },
@@ -595,11 +631,11 @@ async function start() {
   if (filed) {
     state.account = true;
     const held = new Map(state.sites.filter((one) => one.own).map((one) => [one.id, one]));
-    for (const one of filed) {
+    for (const one of filed.sites) {
       held.set(one.id, one);
     }
     state.sites = [...STATIONS, ...held.values()];
-    if (held.size > filed.length) {
+    if (held.size > filed.sites.length) {
       keepSites();
     } else {
       saveStations(state.sites);
@@ -621,14 +657,17 @@ async function start() {
     return;
   }
   opening(0.78, "Sorting the catalogue");
+  takePicks(filed?.picks ?? loadPicks());
 
-  for (const wanted of OPEN_SITES) {
-    if (state.stations.size >= 4) {
-      break;
-    }
-    const site = state.sites.find((one) => one.name.toUpperCase().startsWith(wanted));
-    if (site) {
-      state.stations.add(site.id);
+  if (!state.stations.size) {
+    for (const wanted of OPEN_SITES) {
+      if (state.stations.size >= 4) {
+        break;
+      }
+      const site = state.sites.find((one) => one.name.toUpperCase().startsWith(wanted));
+      if (site) {
+        state.stations.add(site.id);
+      }
     }
   }
   if (!state.stations.size) {
@@ -637,10 +676,12 @@ async function start() {
     }
   }
 
-  for (const norad of OPENERS) {
-    const one = state.pool.find((entry) => entry.noradId === norad);
-    if (one) {
-      state.craft.add(one.id);
+  if (!state.craft.size) {
+    for (const norad of OPENERS) {
+      const one = state.pool.find((entry) => entry.noradId === norad);
+      if (one) {
+        state.craft.add(one.id);
+      }
     }
   }
   if (!state.craft.size) {
@@ -648,6 +689,8 @@ async function start() {
       state.craft.add(one.id);
     }
   }
+  state.focus ??= [...state.craft][0] ?? null;
+
   match();
   matchSites();
   opening(0.9, "Propagating the first window");

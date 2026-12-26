@@ -51,6 +51,7 @@ const dependencyNames = (manifest) => dependenciesFrom(manifest).deps.map((d) =>
 
 const DOCUMENT = { name: 80, body: 48 * 1024, max: 16, total: 192 * 1024 };
 const SITES = { max: 60, bytes: 24 * 1024 };
+const PICKS = { stations: 400, craft: 10, id: 80 };
 
 const KINDS = new Set(["text", "markdown", "csv", "json", "tle"]);
 
@@ -582,7 +583,8 @@ export class Accounts {
       json(response, 401, { error: "Sign in first." });
       return true;
     }
-    json(response, 200, { sites: safeParse(this.q.sitesOf.get(orgKey(user.org))?.sites || "[]") ?? [] });
+    const held = this.q.sitesOf.get(orgKey(user.org));
+    json(response, 200, { sites: safeParse(held?.sites || "[]") ?? [], picks: safeParse(held?.picks || "null") ?? null });
     return true;
   }
 
@@ -593,6 +595,20 @@ export class Accounts {
       return true;
     }
     const body = await readJson(request);
+    if (body.picks !== undefined) {
+      const ids = (list, max) =>
+        (Array.isArray(list) ? list : []).filter((id) => typeof id === "string" && id.length <= PICKS.id).slice(0, max);
+      const picks = {
+        stations: ids(body.picks?.stations, PICKS.stations),
+        craft: ids(body.picks?.craft, PICKS.craft),
+        focus: ids([body.picks?.focus], 1)[0] ?? null,
+        hours: Number(body.picks?.hours) || 24,
+        band: ids([body.picks?.band], 1)[0] ?? "s",
+      };
+      this.q.savePicks.run(orgKey(user.org), JSON.stringify(picks), new Date().toISOString());
+      json(response, 200, { picks });
+      return true;
+    }
     const sites = Array.isArray(body.sites) ? body.sites.slice(0, SITES.max) : [];
     const text = JSON.stringify(sites);
     if (text.length > SITES.bytes) {

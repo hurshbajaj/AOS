@@ -31,6 +31,7 @@ export function atmosphericDb(elevationDeg, band) {
 }
 
 const STORE = "aos:passes:stations";
+const PICKS = "aos:passes:picks";
 
 export function checkStation(fields) {
   const errors = {};
@@ -92,24 +93,54 @@ export async function fetchSites() {
     if (!response.ok) {
       return null;
     }
-    const held = (await response.json()).sites;
-    return Array.isArray(held) ? held.filter((one) => checkStation(one).ok).map((one) => ({ ...one, own: true })) : [];
+    const { sites, picks } = await response.json();
+    return {
+      sites: Array.isArray(sites) ? sites.filter((one) => checkStation(one).ok).map((one) => ({ ...one, own: true })) : [],
+      picks: checkPicks(picks),
+    };
   } catch {
     return null;
   }
 }
 
-export async function pushSites(stations) {
+async function push(body) {
   try {
     const response = await fetch("/api/profile/sites", {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sites: stations.filter((one) => one.own) }),
+      keepalive: true,
+      body: JSON.stringify(body),
     });
     return response.ok;
   } catch {
     return false;
+  }
+}
+
+export const pushSites = (stations) => push({ sites: stations.filter((one) => one.own) });
+
+export const pushPicks = (picks) => push({ picks });
+
+export function checkPicks(picks) {
+  if (!Array.isArray(picks?.stations) || !Array.isArray(picks.craft)) {
+    return null;
+  }
+  return picks;
+}
+
+export function loadPicks() {
+  try {
+    return checkPicks(JSON.parse(localStorage.getItem(PICKS)));
+  } catch {
+    return null;
+  }
+}
+
+export function savePicks(picks) {
+  try {
+    localStorage.setItem(PICKS, JSON.stringify(picks));
+  } catch {
   }
 }
 

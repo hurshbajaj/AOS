@@ -145,6 +145,7 @@ const SCHEMA = `
   create table if not exists org_sites (
     org_key     text primary key,
     sites       text not null default '[]',
+    picks       text,
     updated_at  text not null
   );
 
@@ -161,6 +162,7 @@ export const DEFAULT_PATH = fileURLToPath(new URL("../data/aos.db", import.meta.
 
 const ADDED = [
   ["users", "sites", "text"],
+  ["org_sites", "picks", "text"],
   ["users", "alt_email", "text"],
   ["users", "alt_verified", "integer not null default 0"],
   ["tokens", "tries", "integer not null default 0"],
@@ -221,10 +223,14 @@ export const queries = (db) => ({
     update users set name = ?, org = ?, phone = ?, notes = ?, updated_at = ? where id = ?
   `),
   updatePassword: db.prepare("update users set password = ?, updated_at = ? where id = ?"),
-  sitesOf: db.prepare("select sites from org_sites where org_key = ?"),
+  sitesOf: db.prepare("select sites, picks from org_sites where org_key = ?"),
   saveSites: db.prepare(`
     insert into org_sites (org_key, sites, updated_at) values (?, ?, ?)
     on conflict(org_key) do update set sites = excluded.sites, updated_at = excluded.updated_at
+  `),
+  savePicks: db.prepare(`
+    insert into org_sites (org_key, picks, updated_at) values (?, ?, ?)
+    on conflict(org_key) do update set picks = excluded.picks, updated_at = excluded.updated_at
   `),
   linkGoogle: db.prepare("update users set google_sub = ?, verified = 1, updated_at = ? where id = ?"),
   markVerified: db.prepare("update users set verified = 1, updated_at = ? where id = ?"),

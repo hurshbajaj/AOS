@@ -447,6 +447,12 @@ let session = null;
   ok("and what they file comes back to the first of them",
     (await call("POST", "/api/profile/sites", { cookie: mate, body: { sites: [site, { ...site, id: "own-shed", name: "Shed" }] } })).status === 200 &&
       (await call("GET", "/api/profile/sites", { cookie: session })).body.sites.length === 2);
+  const picks = { stations: ["itu-1", "own-shed"], craft: ["cat-25544"], focus: "cat-25544", hours: 12, band: "x" };
+  ok("what is picked on Range is kept too", (await call("POST", "/api/profile/sites", { cookie: session, body: { picks } })).status === 200);
+  const seen = (await call("GET", "/api/profile/sites", { cookie: mate })).body;
+  ok("and a colleague opens the same picks", JSON.stringify(seen.picks) === JSON.stringify(picks), JSON.stringify(seen.picks));
+  ok("without the filed sites being touched", seen.sites.length === 2);
+  ok("another organisation has none of it", (await call("GET", "/api/profile/sites", { cookie: theirs })).body.picks === null);
   ok("someone in another organisation does not", (await call("GET", "/api/profile/sites", { cookie: theirs })).body.sites.length === 0);
   ok("signed out there is nothing to read", (await call("GET", "/api/profile/sites")).status === 401);
   ok("nor anything to write", (await call("POST", "/api/profile/sites", { body: { sites: [site] } })).status === 401);
