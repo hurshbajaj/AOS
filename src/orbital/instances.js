@@ -26,6 +26,8 @@ export const store = (id, state) => post(`${ENDPOINT}/${id}`, { state });
 
 const CHAT = { messages: 30, bytes: 8000 };
 
+export const AUTOSAVE_MS = 1200;
+
 export function capture(world, operator, chat) {
   return {
     v: 1,
@@ -110,10 +112,11 @@ export function restore(world, state, operator, chat, agent) {
   }
 }
 
-export function saver({ onWrite, onDirty } = {}) {
+export function saver({ onWrite, onDirty, after = AUTOSAVE_MS } = {}) {
   let queued = null;
   let busy = false;
   let dirty = null;
+  let timer = 0;
 
   const settle = (id) => {
     if (dirty !== id) {
@@ -122,26 +125,43 @@ export function saver({ onWrite, onDirty } = {}) {
     }
   };
 
+  const unschedule = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = 0;
+    }
+  };
+
+  const onOwn = () => {
+    flush().catch((error) => {
+      console.warn("[aos] console autosave failed", error);
+    });
+  };
+
   const flush = async () => {
     if (busy || !queued) {
       return;
     }
+    unschedule();
     const { id, state } = queued;
     queued = null;
     busy = true;
+    let again = false;
     try {
       await store(id, state);
       if (!queued) {
         settle(null);
       }
-      onWrite?.();
+      onWrite?.(state);
+      again = Boolean(queued);
     } catch (error) {
       queued = queued ?? { id, state };
       settle(id);
       throw error;
     } finally {
       busy = false;
-      if (queued && !busy) {
+      if (again) {
+        onOwn();
       }
     }
   };
@@ -157,9 +177,16 @@ export function saver({ onWrite, onDirty } = {}) {
       }
       queued = { id, state };
       settle(id);
+      unschedule();
+      timer = setTimeout(() => {
+        timer = 0;
+        onOwn();
+      }, after);
+      timer.unref?.();
     },
 
     clear() {
+      unschedule();
       queued = null;
       settle(null);
     },

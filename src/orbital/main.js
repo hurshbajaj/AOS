@@ -397,8 +397,8 @@ const consoles = {
   signedIn: false,
   clean: null,
   saver: saver({
-    onWrite: () => {
-      consoles.clean = JSON.stringify(capture(world, operator, parts.chat));
+    onWrite: (state) => {
+      consoles.clean = JSON.stringify(state);
       flashSaved();
     },
     onDirty: () => {
