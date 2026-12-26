@@ -427,7 +427,7 @@ export const altitudeOf = (periodSeconds) =>
   Math.cbrt(MU * (periodSeconds / (2 * Math.PI)) ** 2) - EARTH;
 
 const MARK = {
-  chosen: '<path d="M3 7.4 5.9 10.3 11.3 4.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+  chosen: '<circle cx="4.5" cy="7" r="4.5" fill="currentColor"/>',
   low: '<circle cx="7" cy="7" r="3.4" fill="currentColor"/><circle cx="7" cy="7" r="5.4" fill="none" stroke="currentColor" stroke-width="1"/>',
   medium: '<circle cx="7" cy="7" r="2" fill="currentColor"/><circle cx="7" cy="7" r="5.8" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1.5 1.8"/>',
   geo: '<circle cx="7" cy="7" r="1.8" fill="currentColor"/><ellipse cx="7" cy="7" rx="6.2" ry="2.6" fill="none" stroke="currentColor" stroke-width="1"/><circle cx="13.2" cy="7" r="1.2" fill="currentColor"/>',
