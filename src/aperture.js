@@ -49,8 +49,23 @@ function run({ from, to, origin, duration = DURATION }) {
     const span = reach(x, y);
     const { root, marks, rings } = build();
     const started = performance.now();
+    let guard = 0;
+    let done = false;
+
+    const finish = () => {
+      if (done) {
+        return;
+      }
+      done = true;
+      clearTimeout(guard);
+      marks.remove();
+      resolve(root);
+    };
 
     const step = (now) => {
+      if (done) {
+        return;
+      }
       const t = Math.min((now - started) / duration, 1);
       const eased = ease(t);
       const radius = (from + (to - from) * eased) * span;
@@ -71,10 +86,10 @@ function run({ from, to, origin, duration = DURATION }) {
       if (t < 1) {
         requestAnimationFrame(step);
       } else {
-        marks.remove();
-        resolve(root);
+        finish();
       }
     };
+    guard = setTimeout(finish, duration + 600);
     requestAnimationFrame(step);
   });
 }
