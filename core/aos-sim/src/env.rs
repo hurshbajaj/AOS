@@ -184,7 +184,46 @@ impl<'a> Env<'a> {
             .filter(|s| s.health.status != crate::body::Status::Nominal)
             .count();
         let offline = self.stations.iter().filter(|s| !s.online).count();
-        Summary { links: total, degraded, capacity, at_risk, offline }
+        Summary {
+            links: total,
+            degraded,
+            capacity,
+            at_risk,
+            offline,
+            nav_error_m: self.nav_error_m(),
+        }
+    }
+
+    pub fn nav_error_m(&self) -> Option<f64> {
+        let gmst = self.clock.sim.gmst();
+        let uere = user_range_error_m(self.weather.kp);
+        let mut errors: Vec<f64> = Vec::new();
+        for (at, station) in self.stations.iter().enumerate() {
+            if !station.online {
+                continue;
+            }
+            let site = station.site.to_ecef().0;
+            let mut sightlines: Vec<crate::geom::Vec3> = Vec::new();
+            for link in self.links_touching(End::Station(at)) {
+                if !matches!(link.kind, crate::body::LinkKind::Navigation) {
+                    continue;
+                }
+                let other = if link.a == End::Station(at) { link.b } else { link.a };
+                let End::Satellite(craft) = other else {
+                    continue;
+                };
+                if let Some(craft) = self.fleet.get(craft) {
+                    sightlines.push(craft.state.position.to_ecef(gmst).0.sub(site));
+                }
+            }
+            if let Some(pdop) = crate::geom::position_dilution(&sightlines) {
+                errors.push(pdop * uere);
+            }
+        }
+        if errors.is_empty() {
+            return None;
+        }
+        Some(errors.iter().sum::<f64>() / errors.len() as f64)
     }
 
     pub fn weather_age_days(&self) -> f64 {
@@ -203,4 +242,248 @@ pub struct Summary {
     pub capacity: f64,
     pub at_risk: usize,
     pub offline: usize,
+    pub nav_error_m: Option<f64>,
+}
+
+pub fn user_range_error_m(kp: f64) -> f64 {
+    const CLOCK_M: f64 = 1.1;
+    const EPHEMERIS_M: f64 = 0.8;
+    const TROPOSPHERE_M: f64 = 0.2;
+    const MULTIPATH_M: f64 = 0.2;
+    const RECEIVER_M: f64 = 0.1;
+    let ionosphere = 7.0 * (1.0 + 0.15 * kp.clamp(0.0, 9.0));
+    (CLOCK_M * CLOCK_M
+        + EPHEMERIS_M * EPHEMERIS_M
+        + TROPOSPHERE_M * TROPOSPHERE_M
+        + MULTIPATH_M * MULTIPATH_M
+        + RECEIVER_M * RECEIVER_M
+        + ionosphere * ionosphere)
+        .sqrt()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::body::{Band, Class, Health, LinkKind, State, Status, Subsystems};
+    use crate::geom::{Ecef, Vec3, DEG};
+    use crate::sat::{Orbit, SatelliteSpec};
+    use crate::time::Clock;
+
+    const EPOCH: Instant = Instant(0.0);
+    const SITE: Geo = Geo::surface(45.0, 0.0);
+    const RANGE_KM: f64 = 20_000.0;
+
+    fn station() -> GroundStation {
+        GroundStation {
+            id: "gs".into(),
+            name: "GS".into(),
+            site: SITE,
+            online: true,
+            load: 0,
+            capacity: 4,
+            elevation_mask_deg: 10.0,
+            antennas: Vec::new(),
+            operator: None,
+            tags: Vec::new(),
+        }
+    }
+
+    fn craft(id: &str, elevation_deg: f64, azimuth_deg: f64) -> Satellite {
+        let (e, a) = (elevation_deg * DEG, azimuth_deg * DEG);
+        let direction = Vec3::new(a.sin() * e.cos(), a.cos() * e.cos(), e.sin());
+        let ecef = Ecef(SITE.to_ecef().0.add(direction.scale(RANGE_KM)));
+        let spec = SatelliteSpec::new(id, Orbit::Circular {
+            altitude_km: 20_200.0,
+            inclination_deg: 55.0,
+            raan_deg: 0.0,
+            phase_deg: 0.0,
+        })
+        .class(Class::Navigation);
+        let elements = spec.orbit.to_elements(EPOCH).unwrap();
+        Satellite {
+            id: id.into(),
+            name: id.into(),
+            norad: None,
+            intl_designator: None,
+            constellation: "gnss".into(),
+            plane: 0,
+            slot: 0,
+            operator: None,
+            elements,
+            state: State {
+                position: ecef.to_teme(EPOCH.gmst()),
+                velocity: Vec3::ZERO,
+                geo: ecef.to_geo(),
+                speed_kms: 3.87,
+                radius_km: ecef.0.norm(),
+                altitude_km: 20_200.0,
+                eclipsed: false,
+                beta_angle_deg: 0.0,
+            },
+            platform: spec.platform("navigation payload"),
+            health: Health {
+                health: 1.0,
+                status: Status::Nominal,
+                flags: Subsystems::NONE,
+            },
+            provenance: Provenance::Modelled,
+            tags: Vec::new(),
+        }
+    }
+
+    fn nav_link(at: usize) -> Link {
+        Link {
+            kind: LinkKind::Navigation,
+            a: End::Satellite(at),
+            b: End::Station(0),
+            range_km: RANGE_KM,
+            elevation_deg: Some(30.0),
+            band: Band::L,
+            quality: 1.0,
+            attenuation_db: 0.0,
+            latency_ms: 0.0,
+        }
+    }
+
+    fn probe<'a>(
+        instance: &'a InstanceInfo,
+        operator: &'a OperatorFigures,
+        fleet: &'a [Satellite],
+        stations: &'a [GroundStation],
+        links: &'a [Link],
+    ) -> Env<'a> {
+        Env {
+            clock: Clock { sim: EPOCH, wall: EPOCH, elapsed_s: 0.0, dt_s: 0.0, rate: 1.0 },
+            instance,
+            config: Config {
+                altitude_scale: 1.0,
+                elevation_mask_deg: 10.0,
+                link_density: 1.0,
+                fleet_provenance: Provenance::Modelled,
+            },
+            weather: SpaceWeather {
+                kp: 2.0,
+                ap: 7.0,
+                f107: 140.0,
+                f107_mean: 140.0,
+                sunspots: 60.0,
+                flares_c: 0,
+                flares_m: 0,
+                flares_x: 0,
+                measured_at: EPOCH,
+                live: false,
+            },
+            forecast: None,
+            sun: SunState {
+                direction: Vec3::new(1.0, 0.0, 0.0),
+                subsolar: Geo::surface(0.0, 0.0),
+                declination_deg: 0.0,
+                distance_au: 1.0,
+            },
+            geomagnetic: Geomagnetic { pole: Geo::surface(80.65, -72.68), kp: 2.0 },
+            bodies: &[],
+            fleet,
+            stations,
+            links,
+            hazards: &[],
+            catalogue: &[],
+            operator,
+        }
+    }
+
+    #[test]
+    fn the_range_error_grows_with_geomagnetic_activity() {
+        let quiet = user_range_error_m(0.0);
+        let storm = user_range_error_m(9.0);
+        assert!(quiet > 7.0 && quiet < 7.5, "{quiet}");
+        assert!(storm > 16.0 && storm < 17.5, "{storm}");
+        assert!(user_range_error_m(5.0) > user_range_error_m(2.0));
+        assert_eq!(user_range_error_m(-3.0), quiet);
+    }
+
+    #[test]
+    fn three_navigation_links_do_not_make_a_fix() {
+        let instance = InstanceInfo { id: "t".into(), name: "t".into(), note: String::new() };
+        let operator = OperatorFigures::default();
+        let stations = vec![station()];
+        let fleet: Vec<Satellite> = Vec::new();
+        assert_eq!(probe(&instance, &operator, &fleet, &stations, &[]).nav_error_m(), None);
+
+        let fleet = vec![
+            craft("a", 90.0, 0.0),
+            craft("b", 30.0, 0.0),
+            craft("c", 30.0, 120.0),
+        ];
+        let links: Vec<Link> = (0..3).map(nav_link).collect();
+        let env = probe(&instance, &operator, &fleet, &stations, &links);
+        assert_eq!(env.nav_error_m(), None);
+        assert_eq!(env.summary().nav_error_m, None);
+    }
+
+    #[test]
+    fn four_spread_navigation_links_give_a_metre_figure() {
+        let instance = InstanceInfo { id: "t".into(), name: "t".into(), note: String::new() };
+        let operator = OperatorFigures::default();
+        let stations = vec![station()];
+        let fleet = vec![
+            craft("a", 90.0, 0.0),
+            craft("b", 30.0, 0.0),
+            craft("c", 30.0, 120.0),
+            craft("d", 30.0, 240.0),
+        ];
+        let links: Vec<Link> = (0..4).map(nav_link).collect();
+        let env = probe(&instance, &operator, &fleet, &stations, &links);
+        let error = env.nav_error_m().unwrap();
+        let expected = (8.0 / 3.0) * user_range_error_m(2.0);
+        assert!((error - expected).abs() < 1e-6, "{error} vs {expected}");
+        assert!(error > 20.0 && error < 30.0, "{error}");
+        assert_eq!(env.summary().nav_error_m, Some(error));
+    }
+
+    #[test]
+    fn a_clustered_sky_reads_worse_than_a_spread_one() {
+        let instance = InstanceInfo { id: "t".into(), name: "t".into(), note: String::new() };
+        let operator = OperatorFigures::default();
+        let stations = vec![station()];
+        let links: Vec<Link> = (0..4).map(nav_link).collect();
+        let spread = vec![
+            craft("a", 90.0, 0.0),
+            craft("b", 30.0, 0.0),
+            craft("c", 30.0, 120.0),
+            craft("d", 30.0, 240.0),
+        ];
+        let clustered = vec![
+            craft("a", 80.0, 0.0),
+            craft("b", 78.0, 20.0),
+            craft("c", 75.0, 40.0),
+            craft("d", 82.0, 60.0),
+        ];
+        let good = probe(&instance, &operator, &spread, &stations, &links)
+            .nav_error_m()
+            .unwrap();
+        let bad = probe(&instance, &operator, &clustered, &stations, &links)
+            .nav_error_m()
+            .unwrap();
+        assert!(bad > 100.0 * good, "{bad} vs {good}");
+    }
+
+    #[test]
+    fn an_offline_station_contributes_nothing() {
+        let instance = InstanceInfo { id: "t".into(), name: "t".into(), note: String::new() };
+        let operator = OperatorFigures::default();
+        let mut dark = station();
+        dark.online = false;
+        let stations = vec![dark];
+        let fleet = vec![
+            craft("a", 90.0, 0.0),
+            craft("b", 30.0, 0.0),
+            craft("c", 30.0, 120.0),
+            craft("d", 30.0, 240.0),
+        ];
+        let links: Vec<Link> = (0..4).map(nav_link).collect();
+        assert_eq!(
+            probe(&instance, &operator, &fleet, &stations, &links).nav_error_m(),
+            None
+        );
+    }
 }

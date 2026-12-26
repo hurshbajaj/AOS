@@ -205,6 +205,72 @@ pub fn gmst(julian: f64) -> f64 {
     }
 }
 
+fn invert4(matrix: [[f64; 4]; 4]) -> Option<[[f64; 4]; 4]> {
+    let mut a = matrix;
+    let mut b = [[0.0f64; 4]; 4];
+    for (i, row) in b.iter_mut().enumerate() {
+        row[i] = 1.0;
+    }
+    for col in 0..4 {
+        let mut pivot = col;
+        for row in col + 1..4 {
+            if a[row][col].abs() > a[pivot][col].abs() {
+                pivot = row;
+            }
+        }
+        if a[pivot][col].abs() < 1e-12 {
+            return None;
+        }
+        a.swap(col, pivot);
+        b.swap(col, pivot);
+        let scale = 1.0 / a[col][col];
+        for k in 0..4 {
+            a[col][k] *= scale;
+            b[col][k] *= scale;
+        }
+        for row in 0..4 {
+            if row == col {
+                continue;
+            }
+            let factor = a[row][col];
+            if factor == 0.0 {
+                continue;
+            }
+            for k in 0..4 {
+                a[row][k] -= factor * a[col][k];
+                b[row][k] -= factor * b[col][k];
+            }
+        }
+    }
+    Some(b)
+}
+
+pub fn position_dilution(sightlines: &[Vec3]) -> Option<f64> {
+    if sightlines.len() < 4 {
+        return None;
+    }
+    let mut normal = [[0.0f64; 4]; 4];
+    for line in sightlines {
+        let unit = line.unit();
+        if unit == Vec3::ZERO {
+            return None;
+        }
+        let row = [unit.x, unit.y, unit.z, 1.0];
+        for i in 0..4 {
+            for j in 0..4 {
+                normal[i][j] += row[i] * row[j];
+            }
+        }
+    }
+    let inverse = invert4(normal)?;
+    let trace = inverse[0][0] + inverse[1][1] + inverse[2][2];
+    if trace > 0.0 && trace.is_finite() {
+        Some(trace.sqrt())
+    } else {
+        None
+    }
+}
+
 pub fn clears_earth(a: Vec3, b: Vec3, margin_km: f64) -> bool {
     let ab = b.sub(a);
     let denom = ab.norm_sq();
@@ -213,4 +279,72 @@ pub fn clears_earth(a: Vec3, b: Vec3, margin_km: f64) -> bool {
     }
     let t = (-a.dot(ab) / denom).clamp(0.0, 1.0);
     a.add(ab.scale(t)).norm() > EARTH_MEAN_KM + margin_km
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sightline(elevation_deg: f64, azimuth_deg: f64) -> Vec3 {
+        let (e, a) = (elevation_deg * DEG, azimuth_deg * DEG);
+        Vec3::new(a.sin() * e.cos(), a.cos() * e.cos(), e.sin())
+    }
+
+    #[test]
+    fn a_fix_needs_four_satellites() {
+        let three = [sightline(90.0, 0.0), sightline(30.0, 0.0), sightline(30.0, 120.0)];
+        assert_eq!(position_dilution(&three), None);
+        assert_eq!(position_dilution(&[]), None);
+    }
+
+    #[test]
+    fn spread_geometry_dilutes_least() {
+        let spread = [
+            sightline(90.0, 0.0),
+            sightline(30.0, 0.0),
+            sightline(30.0, 120.0),
+            sightline(30.0, 240.0),
+        ];
+        let pdop = position_dilution(&spread).unwrap();
+        assert!((pdop - 2.666_666_666_7).abs() < 1e-9, "{pdop}");
+
+        let tight = [
+            sightline(80.0, 0.0),
+            sightline(78.0, 20.0),
+            sightline(75.0, 40.0),
+            sightline(82.0, 60.0),
+        ];
+        assert!(position_dilution(&tight).unwrap() > 100.0 * pdop);
+
+        let mut more = spread.to_vec();
+        more.push(sightline(30.0, 60.0));
+        more.push(sightline(60.0, 180.0));
+        assert!(position_dilution(&more).unwrap() < pdop);
+    }
+
+    #[test]
+    fn a_degenerate_set_has_no_solution() {
+        let same = [sightline(45.0, 10.0); 4];
+        assert_eq!(position_dilution(&same), None);
+    }
+
+    #[test]
+    fn dilution_does_not_depend_on_the_frame() {
+        let spread = [
+            sightline(90.0, 0.0),
+            sightline(30.0, 0.0),
+            sightline(30.0, 120.0),
+            sightline(30.0, 240.0),
+        ];
+        let turned: Vec<Vec3> = spread
+            .iter()
+            .map(|v| {
+                let (s, c) = (0.7f64).sin_cos();
+                Vec3::new(v.x * c - v.z * s, v.y, v.x * s + v.z * c)
+            })
+            .collect();
+        let a = position_dilution(&spread).unwrap();
+        let b = position_dilution(&turned).unwrap();
+        assert!((a - b).abs() < 1e-9, "{a} vs {b}");
+    }
 }

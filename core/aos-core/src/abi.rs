@@ -289,6 +289,7 @@ fn frame(engine: &mut Engine) -> String {
     out.field_num("capacity", summary.capacity);
     out.field_int("atRisk", summary.at_risk as i64);
     out.field_int("offline", summary.offline as i64);
+    out.field_opt_num("navErrorM", summary.nav_error_m);
     out.end_object();
 
     out.key("hazards").array();

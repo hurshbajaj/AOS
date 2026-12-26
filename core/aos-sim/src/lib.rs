@@ -20,8 +20,12 @@ pub mod prelude {
     pub use crate::emit::{
         Card, Emit, Level, Notification, Placement, Readout, Request, Subject, Tempo, TimerId, Tone,
     };
-    pub use crate::env::{BodyView, Config, Env, Figure, InstanceInfo, OperatorFigures, Summary};
-    pub use crate::geom::{clears_earth, Ecef, Geo, Teme, Vec3, DEG, EARTH_MEAN_KM, MU_EARTH};
+    pub use crate::env::{
+        user_range_error_m, BodyView, Config, Env, Figure, InstanceInfo, OperatorFigures, Summary,
+    };
+    pub use crate::geom::{
+        clears_earth, position_dilution, Ecef, Geo, Teme, Vec3, DEG, EARTH_MEAN_KM, MU_EARTH,
+    };
     pub use crate::hazard::{
         Acts, Anchor, AssetEffect, Envelope, Footprint, Hazard, HazardFactory, HazardKind,
         HazardLimits, HazardSpec, HazardView, LinkEffect, StationEffect,
