@@ -1,4 +1,4 @@
-import { SHOWERS, activeShower, dayOfYear, radiantDirection, radiantLabel, rateOn } from "../src/orbital/showers.js";
+import { SHOWERS, activeShower, dayOfYear, radiantDirection, radiantLabel, rateOn, secondsBetween } from "../src/orbital/showers.js";
 
 let failures = 0;
 const ok = (label, pass, detail = "") => {
@@ -65,6 +65,49 @@ const find = (id) => SHOWERS.find((s) => s.id === id);
 
   ok("the Ursid radiant reads as an observer would write it", radiantLabel(find("ursids")) === "14h 28m +75.8°", radiantLabel(find("ursids")));
   ok("and a southern radiant carries its sign", radiantLabel(find("delta-aquariids")).includes("−16.4°"), radiantLabel(find("delta-aquariids")));
+}
+
+{
+  const mean = (shower, pace) => Array.from({ length: 20000 }, () => secondsBetween(shower, pace)).reduce((sum, gap) => sum + gap, 0) / 20000;
+  const busy = mean({ rate: 120 }, 1);
+  ok("120 an hour is one every half minute", Math.abs(busy - 30) < 1.5, String(busy));
+  const quiet = mean({ rate: 12 }, 1);
+  ok("a tenth of the rate waits ten times as long", Math.abs(quiet / busy - 10) < 0.8, String(quiet / busy));
+}
+
+{
+  let frame = null;
+  const pen = new Proxy({}, { get: (_, key) => (key === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
+  globalThis.window = { matchMedia: () => ({ matches: false }), addEventListener() {} };
+  globalThis.document = { addEventListener() {}, hidden: false };
+  globalThis.requestAnimationFrame = (step) => {
+    frame = step;
+  };
+  const { Sky } = await import("../src/profile/sky.js");
+  const watch = (when) => {
+    const sky = new Sky({ clientWidth: 1200, clientHeight: 800, getContext: () => pen }, when);
+    const seen = new Set();
+    sky.stars = [];
+    sky.start();
+    const from = sky.last;
+    for (let at = 1; at <= 20000; at += 1) {
+      frame(from + at * 50);
+      sky.meteors.forEach((streak) => seen.add(streak));
+    }
+    return [...seen];
+  };
+  ok("the page sky is empty of meteors on a quiet date", watch(on(3, 10)).length === 0);
+  const geminids = watch(on(12, 14));
+  const lyrids = watch(on(4, 22));
+  ok("and busy at the Geminid peak", geminids.length > 150, String(geminids.length));
+  ok("a weaker shower shows fewer", lyrids.length > 0 && lyrids.length < geminids.length / 3, `${lyrids.length} against ${geminids.length}`);
+  const { ra, dec } = find("geminids");
+  const x = (ra / 360) * 1200;
+  const y = ((90 - dec) / 180) * 800;
+  ok("every streak runs straight away from the radiant", geminids.every((s) => {
+    const far = Math.hypot(s.x - x, s.y - y);
+    return Math.abs((s.x - x) * s.dx + (s.y - y) * s.dy - far) < 1e-6;
+  }));
 }
 
 console.log(failures ? `\n${failures} failing` : "\nall good");

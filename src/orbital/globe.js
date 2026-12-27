@@ -3,7 +3,7 @@ import { OrbitControls } from "https://esm.sh/three@0.169.0/examples/jsm/control
 import { CONSTELLATIONS, SUN_DIRECTION, sceneRadius } from "./data.js";
 import { geodetic } from "./world.js";
 import { geocentric, rotateOnto } from "./ephemeris.js";
-import { activeShower, radiantDirection, radiantLabel } from "./showers.js";
+import { activeShower, radiantDirection, radiantLabel, secondsBetween } from "./showers.js";
 
 export const SUN = new THREE.Vector3(SUN_DIRECTION.x, SUN_DIRECTION.y, SUN_DIRECTION.z);
 
@@ -51,6 +51,8 @@ function starfield(count = 2600) {
   );
 }
 
+const METEOR_PACE = 18;
+
 class Meteors {
   constructor(count = 7, when = new Date()) {
     this.count = count;
@@ -65,7 +67,8 @@ class Meteors {
           `${Math.round(this.shower.rate)} an hour at the zenith. The streaks follow it.`,
       );
     }
-    this.streaks = Array.from({ length: count }, () => this.#spawn(Math.random() * -14));
+    this.next = this.shower ? secondsBetween(this.shower, METEOR_PACE) : Infinity;
+    this.streaks = Array.from({ length: count }, () => null);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 6), 3));
     geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(count * 6), 3));
@@ -76,7 +79,7 @@ class Meteors {
     this.object.frustumCulled = false;
   }
 
-  #spawn(delay = 0) {
+  #spawn() {
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.acos(Math.random() * 2 - 1);
     const r = 38 + Math.random() * 22;
@@ -86,17 +89,13 @@ class Meteors {
       origin,
       drift,
       length: 1.6 + Math.random() * 3.4,
-      life: delay,
+      life: 0,
       span: 1.1 + Math.random() * 1.5,
-      wait: 2 + Math.random() * 11,
     };
   }
 
   #heading(origin) {
     const any = () => new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
-    if (!this.radiant) {
-      return any();
-    }
     const out = origin.clone().normalize();
     const away = out.clone().sub(this.radiant);
     away.addScaledVector(out, -away.dot(out));
@@ -107,20 +106,25 @@ class Meteors {
     const positions = this.object.geometry.attributes.position.array;
     const colours = this.object.geometry.attributes.color.array;
 
-    this.streaks.forEach((streak, index) => {
-      streak.life += dt;
-      const base = index * 6;
+    this.next -= dt;
+    if (this.next <= 0) {
+      const free = this.streaks.indexOf(null);
+      if (free >= 0) {
+        this.streaks[free] = this.#spawn();
+      }
+      this.next = secondsBetween(this.shower, METEOR_PACE);
+    }
 
-      if (streak.life > streak.span + streak.wait) {
-        this.streaks[index] = this.#spawn();
+    this.streaks.forEach((streak, index) => {
+      if (!streak) {
         return;
       }
-
+      streak.life += dt;
+      const base = index * 6;
       const progress = streak.life / streak.span;
-      if (progress < 0 || progress > 1) {
-        for (let k = 0; k < 6; k += 1) {
-          colours[base + k] = 0;
-        }
+      if (progress > 1) {
+        colours.fill(0, base, base + 6);
+        this.streaks[index] = null;
         return;
       }
 

@@ -53,6 +53,10 @@ export function activeShower(date = new Date()) {
   return best;
 }
 
+export function secondsBetween(shower, pace) {
+  return -Math.log(1 - Math.random()) * (3600 / (shower.rate * pace));
+}
+
 export function radiantDirection(shower) {
   const ra = shower.ra * RAD;
   const dec = shower.dec * RAD;

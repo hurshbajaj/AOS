@@ -1,16 +1,19 @@
+import { activeShower, secondsBetween } from "../orbital/showers.js";
+
 const STARS = 2600;
 const DRIFT = 0.0045;
-const METEORS = { gap: [2600, 9000], life: 1100, length: [90, 260], speed: [0.5, 0.95] };
+const METEORS = { pace: 6, life: 1100, length: [90, 260], speed: [0.5, 0.95] };
 
 const rand = (low, high) => low + Math.random() * (high - low);
 
 export class Sky {
-  constructor(canvas) {
+  constructor(canvas, when = new Date()) {
     this.canvas = canvas;
     this.context = canvas.getContext("2d");
     this.stars = [];
     this.meteors = [];
-    this.next = rand(600, 2000);
+    this.shower = activeShower(when);
+    this.next = this.#gap();
     this.last = 0;
     this.offset = 0;
     this.still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -44,14 +47,19 @@ export class Sky {
     this.draw(0);
   }
 
+  #gap() {
+    return this.shower ? secondsBetween(this.shower, METEORS.pace) * 1000 : Infinity;
+  }
+
   #spawn() {
-    const fromLeft = Math.random() < 0.5;
-    const angle = rand(0.35, 0.75) * (fromLeft ? 1 : -1);
+    const x = rand(0, this.width);
+    const y = rand(0, this.height * 0.8);
+    const away = Math.atan2(y - ((90 - this.shower.dec) / 180) * this.height, x - (this.shower.ra / 360) * this.width);
     return {
-      x: fromLeft ? rand(-80, this.width * 0.6) : rand(this.width * 0.4, this.width + 80),
-      y: rand(-60, this.height * 0.55),
-      dx: Math.cos(angle) * (fromLeft ? 1 : -1),
-      dy: Math.sin(Math.abs(angle)),
+      x,
+      y,
+      dx: Math.cos(away),
+      dy: Math.sin(away),
       length: rand(...METEORS.length),
       speed: rand(...METEORS.speed),
       age: 0,
@@ -112,7 +120,7 @@ export class Sky {
       this.next -= delta;
       if (this.next <= 0) {
         this.meteors.push(this.#spawn());
-        this.next = rand(...METEORS.gap);
+        this.next = this.#gap();
       }
       for (const streak of this.meteors) {
         streak.age += delta;
