@@ -63,6 +63,14 @@ const globe = new Globe($("[data-globe]"), world, {
 const inspector = new Inspector($("[data-panel]"));
 
 const live = { weather: null, forecast: null, model: null };
+const FORECAST_WAIT_MS = 12000;
+let forecastSettled;
+const forecastReady = Promise.race([
+  new Promise((resolve) => {
+    forecastSettled = resolve;
+  }),
+  new Promise((resolve) => setTimeout(resolve, FORECAST_WAIT_MS)),
+]);
 
 const debris = new DebrisField();
 
@@ -461,6 +469,10 @@ async function openConsole(row, { ask = true } = {}) {
 
 async function attachScripts(row) {
   paintBoard([]);
+  await forecastReady;
+  if (consoles.current !== row.id) {
+    return;
+  }
   const started = await instance.attach(row, {
     world,
     weather: live.weather,
@@ -481,6 +493,9 @@ async function attachScripts(row) {
 }
 
 async function showConsoles(message) {
+  if (screen.on) {
+    return;
+  }
   strip.active = null;
   strip.render();
   globe.select(null);
@@ -883,8 +898,8 @@ whoami().then(async (status) => {
       markClean();
       strip.restage();
       pushUpdate("system", `Console "${arriving.name}" opened`);
-      await attachScripts(arriving);
       showConsoles();
+      await attachScripts(arriving);
       return;
     }
   }
@@ -998,6 +1013,9 @@ const opening = (() => {
         return;
       }
       landed.add(step);
+      if (step === "forecast") {
+        forecastSettled();
+      }
       loader.progress(landed.size / total);
       if (landed.has("catalogue") && landed.has("frame")) {
         clearTimeout(giveUp);

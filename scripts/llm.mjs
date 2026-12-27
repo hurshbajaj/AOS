@@ -153,6 +153,7 @@ export function fromOpenAI(body) {
 
 const RETRYABLE = new Set([408, 409, 429, 500, 502, 503, 504, 529]);
 const ATTEMPTS = 4;
+const REPLY_MS = 12000;
 const BASE_DELAY_MS = 700;
 const MAX_DELAY_MS = 20000;
 
@@ -196,7 +197,12 @@ export async function relay(request, provider, { onRetry = () => {} } = {}) {
     let response;
     let text;
     try {
-      response = await fetch(provider.url, { method: "POST", headers, body: payload });
+      response = await fetch(provider.url, {
+        method: "POST",
+        headers,
+        body: payload,
+        signal: AbortSignal.timeout(REPLY_MS),
+      });
       text = await response.text();
     } catch (error) {
       last = new Error(`${provider.id} unreachable: ${error.message ?? error}`);

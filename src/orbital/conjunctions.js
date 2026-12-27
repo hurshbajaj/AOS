@@ -25,10 +25,13 @@ export function shell(satrec) {
   return { a, e: satrec.ecco, periKm: a * (1 - satrec.ecco), apoKm: a * (1 + satrec.ecco) };
 }
 
+const sameObject = (a, b) =>
+  a === b || a.id === b.id || (a.satrec?.satnum !== undefined && Number(a.satrec.satnum) === Number(b.satrec?.satnum));
+
 export function reachable(mine, catalogue, padKm = DEFAULTS.padKm) {
   const out = [];
   for (const other of catalogue) {
-    if (other === mine || other.id === mine.id) {
+    if (sameObject(mine, other)) {
       continue;
     }
     if (mine.periKm <= other.apoKm + padKm && other.periKm <= mine.apoKm + padKm) {

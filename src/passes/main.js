@@ -466,9 +466,20 @@ function draw(part = paint) {
   }
 }
 
+function keepCaret(root, redraw) {
+  const typing = root.querySelector(".range__find-input:focus");
+  const caret = typing && [typing.selectionStart, typing.selectionEnd];
+  redraw();
+  if (caret) {
+    const box = root.querySelector(".range__find-input");
+    box?.focus({ preventScroll: true });
+    box?.setSelectionRange(...caret);
+  }
+}
+
 function paint() {
   const atSites = where.stations.scrollTop;
-  renderStations(where.stations, {
+  keepCaret(where.stations, () => renderStations(where.stations, {
     stations: state.siteResults,
     chosen: state.stations,
     counts: counts(),
@@ -508,11 +519,11 @@ function paint() {
       draw();
       run();
     },
-  });
+  }));
   where.stations.scrollTop = atSites;
 
   const held = where.craft.scrollTop;
-  renderCraft(where.craft, {
+  keepCaret(where.craft, () => renderCraft(where.craft, {
     craft: state.results,
     chosen: state.craft,
     query: state.query,
@@ -522,7 +533,7 @@ function paint() {
     onToggle: toggleCraft,
     onSearch: search,
     onMore: more,
-  });
+  }));
   where.craft.scrollTop = held;
 
   paintView();

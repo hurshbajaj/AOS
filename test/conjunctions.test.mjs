@@ -35,6 +35,10 @@ const epoch = new Date(0);
   ok("and geostationary is not screened against low orbit", !kept.some((o) => o.id === "geo"));
   ok("so the pool is a fraction of the catalogue", kept.length === 2, String(kept.length));
 
+  const tracked = (id, satnum) => ({ ...orbit(id, 6928), satrec: { satnum } });
+  const listed = reachable(tracked("fleet-1", "05270"), [tracked("starlink-5270", "5270"), tracked("starlink-5271", "5271")], 50);
+  ok("nor against its own catalogue entry under another id", listed.length === 1 && listed[0].id === "starlink-5271");
+
   const ellipse = shell({ no: 0.0637, ecco: 0.06 });
   ok("perigee and apogee come off the mean elements", ellipse.periKm < ellipse.a && ellipse.apoKm > ellipse.a);
 }
