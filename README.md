@@ -1,349 +1,277 @@
-# AOS — Autonomous Orbital Sentinel
+# AOS: Autonomous Orbital Sentinel
 
 > [!TIP]
 > **Audio Recommended:** Put on your headphones for the best experience while browsing the Live Deck at [AOS](https://aos.exun.co).
 
-An interactive orbital operations console that runs entirely in the browser. It brings together live satellite data, real-time space weather, and a trained model for forecasting solar storms. You can interact with an AI operator, control the camera using hand gestures, and use a Rust scripting layer to load your own physics models. The interface even features a custom typeface designed specifically for its readouts. No build step or installation required beyond Node.js.
+![The opening view](docs/shots/opening.png)
+
+## Overview
+
+AOS is a control room for satellites that runs entirely in a web page, with nothing to install. Open it and you see the real satellites currently circling the Earth, moving in real time on a 3D globe, alongside the ground stations that talk to them.
+
+From there you can do most of what an operations team does. You can watch the strength of each satellite's radio link and see it weaken when a solar storm or flare gets in the way, and you can create such events yourself to test how a fleet copes. The console checks every satellite against the other objects in orbit for near misses and estimates how likely each collision is, and when one looks dangerous it works out the smallest engine nudge that avoids it. It predicts when each satellite will pass over each ground station and shows the blind stretches when no one is in contact, estimates how accurate satellite navigation will be, and shows space debris and meteor showers. A built-in forecaster predicts tomorrow's space weather, and an AI assistant called Sybil answers questions in plain English using the live data rather than guesses. Operators can also write their own rules and plug them into the engine, and drive the whole console by waving a hand at the webcam.
+
+Underneath, the heavy calculation runs inside your browser instead of on a distant server, so the console responds instantly, and the same engine is open to anyone who wants to change it. I acknowledge that AOS isn't something that a large agency like NASA or ICEYE could use out of the box, but because its engine is extensible, transparent and flexible, with an open interface for plugging in your own code, it can be molded to fit whatever a particular team needs.
 
 ![The deck](docs/shots/deck.png)
 
-AOS has two main parts. The first is **the deck**: a pre-rendered journey around Earth and a space station. Users can scroll through its four sections — approach, deck, fleet, and ground — then select *Open the console* to enter the live scene. The rest of this guide focuses on the console and the pages built around it.
-
-> **A note about devices:** AOS is designed for laptops. Phones and tablets are redirected to a dedicated restricted-access page.
-
 ## Quick start
+
+You need Node 22.5 or later and a laptop. Phones and tablets get a page of their own.
 
 ```sh
 npm run dev     # http://localhost:5173
-npm test        # headless checks on the simulation layer
+npm test        # every quick check
 npm run core    # rebuild the Rust engine, only if you changed it
 ```
 
-You only need Node 18 or later. three.js is loaded from esm.sh, the Rust engine is included as a committed `.wasm` file, and the forecaster is already trained. You need `cargo` for only two things: making changes to the engine and letting the server compile operator scripts.
+There is nothing to install or build. The Rust engine is committed as a `.wasm` file and the forecaster is already trained. You need `cargo` only to change the engine or to let the server compile operator scripts, and `bwrap` for scripts with dependencies.
 
-AOS works even with an empty `.env` file. If you want to enable any of the optional services, copy `.env.example` to `.env` and add the credentials you need: an LLM key for Sybil, Google credentials for sign-in, or SMTP settings for verification emails.
+### Optional keys
 
-## The console
+AOS works with no `.env` at all. To turn on the extras, copy `.env.example` to `.env` and fill in what you want.
 
-Open `/console` (or get there by clicking through from the deck).
+| For | Set | Without it |
+| --- | --- | --- |
+| Sybil | One of `GEMINI_API_KEY` `ANTHROPIC_API_KEY` `OPENAI_API_KEY` `GROQ_API_KEY` `OPENROUTER_API_KEY` | A keyword parser handles common commands and says that it is the fallback |
+| Verification emails | `SMTP_HOST` `SMTP_USER` `SMTP_PASS` `MAIL_FROM` | The message is printed in the terminal and saved in `data/mail/` |
+| Google sign-in | `GOOGLE_CLIENT_ID` `GOOGLE_CLIENT_SECRET` | Email and password still work |
 
-![The console](docs/shots/console.png)
+`npm run models` lists the models your key can reach, and `AOS_MODEL` picks one. Keys stay on the server and never reach the browser.
 
-**Moving around.** Drag to rotate the Earth and scroll to zoom in or out. The globe follows the Sun's actual direction to show which areas are in daylight and which are in darkness. You'll also see clouds, a thin atmospheric glow, and a starfield in the background.
+> [!NOTE]
+> Sign in via Google may be temporarily disabled while it goes through Google's application verification process.
 
-**The fleet.** AOS starts with 102 spacecraft spread across three constellations: GNSS at 20,200 km, a LEO mesh at 550 km, and a GEO belt at 35,786 km. If CelesTrak is reachable, though, the console uses its real catalogue instead, propagating live TLEs with SGP4. That means GPS satellites appear where they actually are, rather than at approximate positions. Starlink is sampled from its catalogue of more than ten thousand objects to keep the display readable.
+## What inspired me
 
-**The layer panel**, at the bottom of the screen, lets you show or hide constellations, orbit rings, links, and labels. Use the density slider to reduce the number of links on screen; displaying everything at once gets cluttered quickly.
+Space operations software tends to be either narrow, doing one job well, or static, showing a picture that never changes, and the pieces rarely talk to each other. Someone trying to understand a satellite network ends up juggling a tracker in one window, a weather report in another, a spreadsheet of ground stations in a third and a calculator for the risky moments. I wanted one place where all of it lives together: follow the real fleet, create hazards, check for collisions, ask questions and even change how the system itself works.
 
-![Layers and density](docs/shots/layers.png)
+Three ideas hold the project together: Integration, Extensibility and, most importantly, Provenance.
 
-**Links** are recalculated every frame. The console draws connections between satellites, feeder links down to ground gateways, and navigation links from GNSS. Each connection is checked for line of sight, so none of them will appear to pass through the Earth.
+- **Integration** means everything shares one world, so a solar storm you create changes link quality, drag on satellites and navigation accuracy at once instead of living in separate tools.
+- **Extensibility** means nothing is locked in: operators can write their own hazards, rules and calculation methods and drop them into the engine, or feed in their own figures.
+- **Provenance** means every number carries a label saying where it came from, whether it was observed, forecast, injected by the user, produced by a script or estimated by a model, so you always know how much to trust it.
 
-**Select anything.** Clicking a satellite opens its orbit, links, and subsystem details in the inspector on the right. Selecting a hazard brings up its details there instead.
+Each of those three ideas is a concrete structural facet engraved deep into the infrastructure and code, rather than just some abstract ideology. I'd encourage you to compare what you find through the rest of this page with the above.
 
-![The inspector](docs/shots/inspector.png)
+![The console, with a storm and a flare in play](docs/shots/console.png)
 
-### Hazards
+## How I built it
 
-Out of the box AOS includes five types of hazards: solar flares, geomagnetic storms, debris conjunctions, ground outages, and RF interference. Each one has a location, footprint, severity, and duration. They also affect different parts of the simulation, including links, orbits, spacecraft, and ground infrastructure.
+### Orbits, frames and geometry
 
-The stack in the top-left corner shows which hazards are currently active. The flag beside each one tells you where it came from:
+Real satellites use SGP4 on CelesTrak TLEs, giving positions in the TEME inertial frame. Synthetic craft use my own J2 secular propagator: the node and perigee drift linearly, the mean anomaly advances at the mean motion, and Kepler's equation is solved by Newton–Raphson in at most six iterations.
 
-| Flag | Meaning |
-| --- | --- |
-| `OBS` | NOAA is observing it right now |
-| `FCT` | The forecaster predicts it for tomorrow and provides a confidence level |
-| `INJ` | You added it yourself to see how it affects the simulation |
-| `SCR` | One of your scripts created it; the script's name is shown |
+```math
+\dot\Omega = -\tfrac{3}{2} J_2\, n \left(\tfrac{R_E}{a(1-e^2)}\right)^2 \cos i \qquad \dot\omega = \tfrac{3}{4} J_2\, n \left(\tfrac{R_E}{a(1-e^2)}\right)^2 (5\cos^2 i - 1)
+```
 
-![The hazard stack](docs/shots/hazard-stack.png)
+Positions are rotated through GMST (the IAU polynomial) to Earth-fixed coordinates, then converted to latitude, longitude and altitude on WGS84 with Bowring's closed form, which needs no iteration.
 
-You can add your own hazards through the picker. Choose a type, place it on the globe, and adjust its settings afterwards. Each new hazard starts with default values, so you don't need to get every setting right before adding it. Any custom hazard types you've created in Core also appear in this picker.
+```math
+\theta = \mathrm{atan2}(z\,a,\; p\,b), \quad \varphi = \mathrm{atan2}\!\left(z + e'^2 b \sin^3\theta,\; p - e^2 a \cos^3\theta\right), \quad h = \frac{p}{\cos\varphi} - N(\varphi)
+```
 
-![The hazard picker](docs/shots/picker.png)
+Surface distance and bearing use haversine and great-circle formulas on a mean-radius sphere, so the ellipsoid matters only for altitude. Eclipses are governed by the beta angle, the Sun vector's elevation above the orbit plane, with planetary directions computed via Keplerian elements with per-century rates, solved by Newton iteration.
 
-### Edge bearings
+### Hazards as an algebra
 
-Small arrows along the edge of the window point towards the Sun and the seven planets. Since those bodies aren't drawn directly in the scene, the arrows give you a sense of where they are. Their position along the edge shows their direction, while their size and brightness indicate whether they're in front of you or behind you.
+A hazard consists broadly of a Footprint evaluated alongside an Envelope (gradient strength over time). Footprints are primitives such as caps, polygons and magnetic bands, composed with Union, Intersection and Without, each reporting a depth in [0, 1]: the maximum for union, the minimum for intersection, zero inside a cut. So a script can say "the auroral oval above 400 km but not over my stations" and still get a smooth falloff.
 
-These directions aren't approximations: they're calculated using a real ephemeris (`src/orbital/ephemeris.js`) and checked against known astronomical events and measurements, including equinox dates, perihelion, and planetary elongations. That makes them reliable enough to use for navigation.
+Wrap-around cases needed care: polygon ray casting unwraps longitudes relative to the test point so shapes crossing the antimeridian work, and a local-time window can run past midnight (18 h to 6 h). Envelopes (step, trapezoid, decay, Gaussian, recurring) give intensity = clamp(severity × envelope(t)). Effects combine commutatively, so hazard order never matters: health takes the minimum, drag the maximum, flags are unioned and link attenuations add. Flare attenuation is 20·s·(f_L/f)² dB, so L band suffers and Ka barely notices, and the storm oval edge sits at 67° − 2·Kp in magnetic latitude.
 
-![Edge bearings](docs/shots/bearings.png)
+Link margin follows an ITU-style budget. Each band starts from a clear-sky figure and loses the free-space spreading beyond a reference range, then the atmosphere along the slant path: gaseous absorption from piecewise oxygen and nine-line water-vapour fits, rain from P.838-style coefficients interpolated in log frequency and scaled from the 0.01% worst case to the 5% level with the P.618 exponent, and ionospheric scintillation from equatorial and auroral terms that depend on magnetic latitude, local time, Kp and F10.7.
+
+```math
+\mathrm{FSPL} = 20\log_{10}\frac{4\pi d}{\lambda}, \qquad Q = \frac{1}{1+e^{-M/3}}
+```
+
+```math
+M = M_{\mathrm{clear}} - (\mathrm{FSPL}-\mathrm{FSPL}_{\mathrm{ref}}) - A_{\mathrm{gas}} - A_{\mathrm{rain}} - A_{\mathrm{scint}} - A_{\mathrm{hazard}}
+```
+
+```math
+A_{p} = A_{0.01}\left(\frac{p}{0.01}\right)^{-\left(0.655 + 0.033\ln p - 0.045\ln A_{0.01}\right)}, \qquad A_{0.01} = k R^{\alpha} L_s\, r, \qquad A_{\mathrm{scint}} = 13.75\, S_4^{1.26}
+```
+
+Drag uses a nine-row exponential atmosphere, ρ = ρ₀e^(−(h−h₀)/H), scaled by (F10.7/150)^0.6 and (1 + 0.012·ap), then a = ½ρv²/B for ballistic coefficient B.
 
 ### Conjunction screening
 
-Run a screening and the engine checks the fleet for satellites that are approaching one another too closely. You can click any result to inspect the spacecraft involved. If you prefer, you can replace the screening algorithm entirely with one of your own scripts (see Core below), or have a script start screening runs automatically.
+![Conjunction screening](docs/shots/screening.png)
 
-![A screening sweep running](docs/shots/screening.png)
-<img width="1447" height="380" alt="image" src="https://github.com/user-attachments/assets/6125fc1c-1a97-4073-a7da-4a8eb79e3c5c" />
+Checking every satellite against every catalogue object at every instant is far too expensive, so screening is staged, each stage cheap compared with the next.
 
-## Sybil
+1. **Admission.** Two orbits can only meet if their altitude bands overlap (perigee of one ≤ apogee of the other + 50 km, both ways). This prunes the pair list once, before any propagation.
+2. **Coarse sweep.** Every 90 s across 24 h, positions go into flat `Float64Array` buffers (struct-of-arrays) and each surviving pair remembers only its last three distances. A dip is flagged where the middle one is smaller than both neighbours, so memory stays constant and the inner loop allocates nothing.
+3. **Fit.** Over 90 s, relative motion is nearly a straight line, so squared distance is a parabola, d²(t) = m² + v²(t − t₀)². Three samples a, b, c at −Δ, 0, +Δ pin it down exactly. Only dips with a fitted miss distance under 120 km continue.
 
-The chat window in the corner belongs to Sybil, AOS's operator agent. She can carry out the same actions you can from the console: add or clear hazards, focus on satellites, toggle layers, check forecasts, run screenings, and write and build Rust scripts. She can also combine tools to answer more involved questions. For example, finding the Sun's position relative to the satellite worst affected by a hazard takes two tool calls and one response.
+```math
+v^2 = \frac{a^2 + c^2 - 2b^2}{2\Delta^2}, \qquad t_0 = \frac{a^2 - c^2}{4\Delta v^2}, \qquad m^2 = b^2 - v^2 t_0^2
+```
 
-![Sybil at work](docs/shots/sybil.png)
+4. **Refine.** A golden-section search (ratio 0.618…) over ±90 s narrows the time of closest approach to 40 ms by default, re-propagating both objects at every probe.
+5. **Probability.** The Foster method integrates a two-dimensional Gaussian over the combined hard-body circle of radius R, here by a midpoint rule on a 32 (radial) by 64 (angular) polar grid, with x = m + ρcosθ and y = ρsinθ.
 
-One rule matters above all: **Sybil never invents numbers.** Every figure in her responses comes from a tool that has read the simulation, a live NOAA feed, the forecaster, or one of your scripts. Ask how accurate a forecast is, for instance, and she'll retrieve the model's actual scorecard, including its limitations.
+```math
+P_c = \iint_{\rho \le R} \frac{1}{2\pi\sigma_a\sigma_c} \exp\!\left[-\tfrac12\left(\frac{x^2}{\sigma_a^2} + \frac{y^2}{\sigma_c^2}\right)\right] \rho\, d\rho\, d\theta
+```
+
+Public TLEs carry no covariance, so the default models the error instead: 1 km at epoch, growing along-track by 2 km per day of element age and cross-track by 0.4 km per day, combined root-sum-square across the two objects against a 10 m hard body. Rust and JavaScript share the model and are tested to agree to 1e-9. Operators can still supply their own sigmas, as the shipped `covariance_screening` example does. In the browser the 24 hours are split across up to six Web Workers, with slices overlapping by two coarse steps and results de-duplicated by pair and time. The algorithm exists in JavaScript for the workers and in Rust behind the engine's `Screening` trait.
+
+```math
+\sigma_{\mathrm{along}} = \sqrt{1 + (2\,\mathrm{age})^2}, \qquad \sigma_{\mathrm{cross}} = \sqrt{1 + (0.4\,\mathrm{age})^2} \quad (\mathrm{km},\ \mathrm{age\ in\ days})
+```
+
+### Avoidance burns
+
+![Nudge](docs/shots/nudge.png)
+
+A flagged encounter ends in a plan, on a page called Nudge. An along-track burn changes the orbital period, so a Δv applied a lead time T before closest approach displaces the satellite by roughly 3·Δv·T along its track, and only that component of the miss vector moves. The planner finds the smallest burn that brings P_c under the 10⁻⁴ action threshold by doubling a bracket outward to 50 km, then bisecting 48 times, in both the prograde and retrograde directions, and keeps the cheaper one. The same relation, inverted, gives the burn-versus-lead-time cost curve and the deadline after which a given Δv budget can no longer reach the threshold.
+
+```math
+\mathbf{m}' = \mathbf{m} - d\,\hat{\mathbf{t}}, \qquad d \approx 3\,\Delta v\, T, \qquad \Delta v_{\min} = \frac{d^{*}}{3T}, \qquad P_c(\mathbf{m}'\!,\sigma_a,\sigma_c) = 10^{-4}
+```
+
+### Navigation error
+
+Positioning accuracy is geometry times ranging noise. The user equivalent range error is a root-sum-square of clock, ephemeris, troposphere, multipath and receiver terms plus an ionospheric term that grows with storms, 7·(1 + 0.15·Kp) m. Geometry is the position dilution of precision, taken from the unit line-of-sight rows of every satellite in view, with a hand-written 4×4 Gauss–Jordan inverse using partial pivoting and a refusal to answer below four satellites. Tests pin it down: a spread constellation gives exactly 8/3, a tight cluster is over a hundred times worse, and a degenerate set returns nothing rather than a number.
+
+```math
+\mathrm{PDOP} = \sqrt{\mathrm{tr}\!\left[(H^{\mathsf T}H)^{-1}\right]_{3\times 3}}, \qquad H_i = [\hat x_i,\ \hat y_i,\ \hat z_i,\ 1], \qquad \sigma_{\mathrm{nav}} = \mathrm{PDOP}\cdot \mathrm{UERE}
+```
+
+### Passes and coverage
+
+![Range](docs/shots/range.png)
+
+Ground-station passes, on the Range page, reuse the same machinery. Elevation is sampled every 20 s through an ENU rotation, each horizon crossing is pinned by 40 bisection steps and each peak by golden-section search, and Doppler shift falls out as −(range rate / c) times the carrier. Clashes at one station are resolved greedily by peak elevation with a 120 s turnaround. Coverage then becomes interval arithmetic: passes are merged into a union, painted onto a 720-slot timeline as a depth count (blind, thin, held, deep), and each station is scored by the seconds only it covers, so a redundant station can be dropped without opening a blind gap.
+
+### Debris and meteor showers
+
+The debris cloud is propagated in a Worker and extrapolated linearly between its updates, so the view stays smooth at frame rate while the expensive step runs at a lower cadence. Nine meteor showers are driven by a triangular activity profile peaking at the peak date and scaled by the zenithal hourly rate, with each radiant rotated from equatorial to ecliptic coordinates through the obliquity, 23.4393°.
+
+### The storm forecaster
+
+The forecaster predicts tomorrow's maximum Kp and the probability that Kp reaches 5, using a 20→24→12→2 tanh network with Glorot initialisation, a linear Kp head and a sigmoid storm head. I wrote the forward pass, backpropagation and Adam by hand, seeded with Mulberry32 so runs reproduce. The loss is squared error plus twice the binary cross-entropy, with early stopping on validation RMSE + 4 × Brier.
+
+The evaluation matters more than the architecture: a chronological split (train before 2005, validate 2005–2015, test from 2015) against climatology, persistence and a ridge regression, scored by RMSE, Brier score, skill = 1 − score/reference, and detection, false-alarm and critical-success rates. On held-out years it reaches an RMSE of 1.124 and a Brier score of 0.0727, which is 16.7% better than persistence and 25.5% better than climatology, with ridge nearly as close, and the model card says so. The engine also receives the RMSE, so a script can ask for kp + σ·rmse instead of treating the forecast as exact.
+
+To retrain it, run `npm run data` and then `npm run train`.
+
+### Sybil and the operator's own data
+
+Sybil is a tool-using agent loop, not a chat wrapper. The browser sends typed tool definitions to a relay, runs whatever calls the model returns against the live simulation and feeds the results back for at most eight rounds, with the last round sent tool-free to force a plain answer. Results are clipped and history is trimmed without ever orphaning a tool result, one internal format is translated across Anthropic, OpenAI, Groq, Gemini and OpenRouter, and rate limits are met with exponential backoff with jitter, min(700 ms · 2^k · (1 + 0.4U), 20 s). Operator figures can be formulas, parsed by `formula.js`, a hand-written Pratt parser (right-associative `^`, lazy `if`, no `eval`) that builds an AST whose dependencies are resolved with circular definitions caught and named, so a formula written by an AI can only ever compute numbers.
 
 Things to try:
 
 ```text
 status
-inject a severe solar flare over the Indian Ocean
 what's worst affected?
-put a storm on the side facing Venus
-raise hz-003 to 0.9
+put a flare on the side facing Venus
 has it been stormy lately?
 write me a script that warns when Kp crosses 5
 ```
 
-Sybil is designed to stay focused on AOS: the console, its network, orbital mechanics, and space weather. If you ask about something unrelated, she'll decline briefly.
+### Core: user code, sandboxed
 
-### Connecting a model
+![Core](docs/shots/core.png)
 
-Add one API key and start the server. If more than one provider is configured, the first available one is used:
+Operator scripts implement a `Script` trait with hooks for load, tick, hazard, screening and other events, can register hazard kinds and can replace any of the five algorithm slots. They are linked into the same WASM module as the engine, so a hazard's `affect_link` is an ordinary in-WASM call rather than a JavaScript crossing per link per frame. Running other people's Rust is the dangerous part, so the build is a two-stage pipeline in bubblewrap: `cargo vendor` fetches crates.io dependencies with the network on and executes nothing, then `cargo build --offline` for `wasm32-unknown-unknown` runs with every namespace unshared, no network, a cleared environment, read-only binds and CPU and file-size limits. At runtime the Rust host holds every hook to 50 ms, and two overruns halt and name that script, while a JavaScript frame watchdog stops an instance after 120 slow frames.
 
-```text
-ANTHROPIC_API_KEY   OPENAI_API_KEY   GROQ_API_KEY   GEMINI_API_KEY   OPENROUTER_API_KEY
-```
+To write one:
 
-```sh
-ANTHROPIC_API_KEY=sk-... npm run dev
-AOS_PROVIDER=groq AOS_MODEL=llama-3.3-70b-versatile npm run dev
-```
+1. Take a copy of the contract so your editor knows the types: `curl -O http://localhost:5173/api/scripting/aos-sim.tar.gz`
+2. Write a script against it. [`storm_watch.rs`](examples/storm_watch.rs) is the one to start from, and [`examples/`](examples) has six more.
+3. Upload the `.rs` file on the Core page, with its `Cargo.toml` if it has dependencies.
+4. Build it. Compiler errors show beside the lines they mention.
+5. Open the console. What your script adds is marked `SCR` with its name.
 
-You can also put your key in `.env`. Run `npm run models` to see which models your key can actually access. That's more reliable than guessing model IDs that may have been retired.
+The whole interface is written up in [`docs/SCRIPTING.md`](docs/SCRIPTING.md), and the Docs page reads it straight from the crate.
 
-Gemini's free tier uses `gemini-3.1-flash-lite` by default. The larger models share a relatively small daily quota, and an agent that chains tools can use several requests for a single question. If you have enough quota available and want the stronger reasoning model, set `AOS_MODEL=gemini-3.6-flash`.
+![Docs](docs/shots/docs.png)
 
-**Don't have an API key? The chat still works.** Sybil switches to a local keyword parser that understands common commands, such as checking the status, adding hazards, and looking things up by ID. It also makes it clear that this is the fallback mode.
+### Motion control and operator convenience
 
-**Your API key never reaches the browser.** The page sends requests to `/api/chat` on the same origin, and the server forwards them to the provider. The tools themselves run in the browser because they control what appears in the console. Simulation data isn't sent through the relay.
-
-The relay also handles some of the problems that come with free-tier API limits. It backs off with jitter when a provider returns a 429, trims oversized tool results, and keeps conversation history to 24 turns without separating a tool result from the call that produced it. It also makes one final round without tools, so a model that keeps asking to use another tool eventually has to give you an answer. Gemini's thought signatures are preserved where needed and stripped for Anthropic, allowing a recorded conversation to be replayed with either provider.
-
-### The toolbox
-
-Here's a breakdown of the tools Sybil can use, grouped by what they do:
-
-| | |
-| --- | --- |
-| **Network** | `network_summary` `list_satellites` `find_satellite` `worst_affected` `list_ground_stations` |
-| **Sky** | `sun_from` `sky_bearings` |
-| **Hazards** | `list_hazard_kinds` `list_hazards` `inject_hazard` `update_hazard` `clear_hazard` |
-| **Weather** | `space_weather_now` `storm_forecast` `forecast_model_card` `recent_activity` |
-| **View** | `focus_satellite` `adjust_view` `set_layers` |
-| **Scripts, running** | `list_scripts` `ask_script` |
-| **Scripts, as code** | `list_script_files` `read_script` `write_script` `enable_script` `reorder_scripts` `delete_script` `build_scripts` |
-| **The contract** | `list_scripting_reference` `read_scripting_reference` |
-| **Consoles** | `list_consoles` `open_console` `save_console` `create_console` `rename_console` `delete_console` |
-| **Screening** | `run_screening` `screening_result` |
-
-A few details are worth keeping in mind:
-
-- Hazard footprints are specified in kilometres. `HAZARD_LIMITS` applies limits to every value, no matter where it comes from.
-- You can ask Sybil to put a flare on the side of Earth facing Venus. She uses `sky_bearings` to find the relevant point on Earth and places the hazard there.
-- If you add the same type of hazard more than once, each one gets a number — for example, "Solar flare" and "Solar flare (#2)" — so you can refer to them individually.
-- When you place a hazard, the globe smoothly turns to face it. The zoom level stays the same.
-- Deleting a script or console takes two turns. On the first attempt, Sybil stops and tells you exactly what would be deleted.
-- If Sybil writes a script but it hasn't been built yet, she knows that and won't claim that its behaviour is already running.
-
-## Live data and the forecast
-
-Three parts of the console use actual measurements rather than simulated values. All three come from public data feeds, and none requires an API key:
-
-- **The fleet** — CelesTrak TLE data, with satellite positions calculated using SGP4. CelesTrak refreshes the data several times a day.
-- **Space weather** — NOAA SWPC's daily measurements, including Kp, F10.7, sunspot numbers, and flare counts. When Kp rises above 4, the console adds an `OBS` storm in the auroral oval. A day with a flare also creates an `OBS` hazard at the subsolar point.
-- **Historical record** — GFZ Potsdam's geomagnetic data, going back to 1932. This is the dataset used to train the forecaster.
-
-Each feed has a timeout and a fallback, and the console tells you which source is currently being used. If CelesTrak is unavailable, the modelled constellation stays on screen. If NOAA can't be reached, the forecast falls back to the historical data already included with AOS.
-
-**The forecaster** is a small neural network trained on 78 years of geomagnetic data. Each day, it predicts the following day's maximum Kp and the probability of a geomagnetic storm (Kp ≥ 5). Its prediction appears in the hazard stack as an `FCT` entry, along with the model's confidence.
-
-Tests on held-out years from 2015 onwards show that it performs better than climatology, persistence, and ridge regression across RMSE, MAE, and Brier score. Its RMSE at a one-day lead is around 1.1 Kp, which puts it in the range of operational forecasts. You can ask Sybil for the model card to see the full results, including the limitations. Forecasting storms a day ahead is difficult because the measurements that reveal whether one will actually happen are only available about an hour beforehand.
-
-You can retrain the model yourself:
-
-```sh
-npm run data    # download the geomagnetic record and refresh the included data
-npm run train   # train the network, print its scorecard, and save the weights
-```
-
-## Motion control
-
-You can also control the console using hand gestures. Turn motion control on using the toggle at the bottom-centre of the screen, next to the layer panel. The camera won't respond until you click to activate it.
+MediaPipe supplies 21 landmarks per hand and the rest is my own code, running locally. Each finger is scored from straightness and scale-free reach as 0.65·smoothstep(reach) + 0.35·smoothstep(straightness), postures are fuzzy products of those scores fused with MediaPipe's classifier at weight 0.45 and gated by hysteresis, and a One Euro filter with zoom = exp(−rate·dt) keeps control smooth and frame-rate independent. The feature prevents prolonged reliance on the mouse and poor hand posture.
 
 | Posture | Effect |
 | --- | --- |
 | Open palm | Zoom in |
 | Closed fist | Zoom out |
-| Index finger out | Turn in the direction the finger points |
-| Thumb out | Turn in the direction the thumb points |
-| Index and thumb out | Turn in the direction halfway between the two fingers |
+| Index finger out | Turn the way the finger points |
+| Thumb out | Turn the way the thumb points |
+| Both out | Turn halfway between the two |
 
-![Motion control preview](docs/shots/motion.png)
+The camera feed never leaves your computer, and nothing is recorded.
 
-Each gesture works like holding down a key: the view keeps responding for as long as you hold the posture, then slows down when you release it. Think of your hand as a dial. Point in a direction and the camera moves that way. If you want to point somewhere else, rotate your whole hand. Folding a finger across an upright palm counts as a fist, as you'd expect.
+### Custom typography
 
-Behind the scenes, AOS uses MediaPipe hand tracking and a geometric classifier that measures hand posture in 3D relative to the size of your hand. That means it works whether you're sitting close to or farther away from the camera. The gesture types are designed not to overlap, and a debounce step prevents a noisy frame from interrupting a gesture you're holding.
-
-The tracking pipeline has 89 tests using synthetic hand movements. The only parts those tests can't cover are the pieces that interact directly with the webcam. The preview panel is useful for troubleshooting: it shows the hand skeleton, live posture scores, and how far each finger is extended, making it easier to see why a gesture might not be recognised.
-
-Your camera feed stays on your device. Frames go from the camera to the model running in the browser tab, then to the preview, and are discarded. Nothing is recorded or sent elsewhere. The camera is released as soon as you turn off the panel or leave the page. The first time you use motion control, the browser downloads the model (around 8 MB) from a CDN and caches it for later. Because `getUserMedia` requires a secure context, start AOS with `npm run dev` and use localhost rather than opening the files with `file://`.
-
-## Core — write your own physics
-
-Core is the middle section of the deck, and it's where AOS becomes more than a demonstration. You can write Rust code against a published interface, upload it, and have the server compile it. Your code then runs inside the simulation under the same rules as the engine's built-in code. That means your hazards behave like regular hazards, your spacecraft become part of the fleet, and your own conjunction-screening algorithm can replace the default one.
-
-![The Core page](docs/shots/core.png)
-
-Core is organised into four areas. The **board** at the top shows what your scripts have reported. The **shelf** holds your consoles and the files associated with each one. The **viewer** displays a selected file alongside compiler output. Finally, the **brief** shows what the compiled bundle actually registered. That information is read directly from the WASM file, rather than copied from a description, so it can't quietly become outdated.
-
-Here's how the workflow goes:
-
-1. Download the scripting contract so your editor can recognise the available types:
-   `curl -O http://localhost:5173/api/scripting/aos-sim.tar.gz`
-2. Create a Rust crate against that contract using your own editor and tools.
-3. Upload the `.rs` file to the shelf. If your script has dependencies, include its `Cargo.toml` too.
-4. Build it. Any errors appear in the viewer, with markers beside the lines mentioned in the compiler output. You can fix the code and rebuild without leaving the page.
-5. Open the console. Your board entries, hazards, and hazard types will appear there, marked `SCR` and labelled with your script's name.
-
-Scripts can do quite a lot:
-
-- **Create new hazard types** — define their footprint, envelope, and an effect method for each thing they influence. Footprints can be combined, so you can describe something as specific as "the auroral oval, above 400 km, but not over my stations."
-- **Add spacecraft** — create your own fleet, including Walker patterns, sun-synchronous orbits, real orbital elements, and custom tags.
-- **Replace algorithms** — you can provide your own propagator, conjunction-screening algorithm, link budget, atmosphere model, or visibility calculation. The page also shows the consequences of getting each override wrong.
-- **Respond to events** — scripts can react to simulation ticks, weather updates, screenings, conjunctions, and selections. They can also send notifications, move the camera, request screening runs, and respond to Sybil.
-
-You can use any crate published on crates.io as a dependency. Builds run inside a bubblewrap sandbox with two separate stages. During vendoring, network access is allowed but nothing is executed. During compilation, code can run, but it has no network or home-directory access, the database is unavailable, the system is read-only, and CPU and file-size limits apply.
-
-`npm run test:forge` tests the sandbox itself against a live environment. A basic script that only uses the contract takes about six seconds to build; adding `nalgebra` brings that to around thirteen seconds. If bubblewrap isn't available on the host, AOS refuses to compile scripts with dependencies rather than building them without isolation. The page also tells you which mode it's using.
-
-Scripts are linked directly into the engine's WASM bundle. As a result, something like a hazard's `affect_link` method can be included directly in the link-processing loop, rather than crossing the JavaScript boundary hundreds of thousands of times during a sweep.
-
-The engine also keeps runaway scripts in check. If a script uses more than 6 ms per frame for two seconds, or exceeds its hook budget twice, it gets stopped and a notification identifies it. Every value reported by a script also keeps track of where it came from (`Observed`, `Forecast`, `Injected`, `Scripted`, or `Modelled`). That's important: the console is built around the idea that a modelled value should never be presented as though it were a real measurement.
-
-**`docs/SCRIPTING.md` documents the full interface.** The `examples/` directory contains seven working scripts that compile successfully and cover nearly all of the available features. `storm_watch.rs` is a good place to start. Sybil can write scripts too, using the same endpoints and following the same rules. She reads the contract first because `aos-sim` isn't part of any model's training data.
+An active console in practice boils down to mostly numbers, so I treated the typeface as part of the instrument. I built it from Satoshi with fontTools, adding tabular figures so columns don't shimmer as values update and a slashed zero so 0 and O can't be confused. Canvas text ignores OpenType features, so I baked both into the font itself. `scripts/buildfont.py` rebuilds it.
 
 ## Accounts
 
-The profile page is the left-hand section of the deck. You don't need an account to use AOS; the console works without signing in. If you do sign in, though, your injected hazards, Sybil conversation history etc. are saved to your account (indicated by the status light in the wordmark turning green). Our authentication system is however equipped with JWT-based secure session management, Google OAuth Verification, CSRF Prot. and so much more, hence it is highly advisable that you take a moment to set up an organizational acc. (Note: Sign in via Google may be temporarily disabled while the establishment undergoes Google's Application Verification Process - Standard Procedure)
+You don't need an account. With one, your consoles, hazards and conversations with Sybil are saved and shared with your team, and the satellite around the wordmark turns green.
 
-![The sign-in gate](docs/shots/profile.png)
+- Sign up with an email and password, then confirm with the code that is emailed to you.
+- Passwords are hashed with scrypt and a separate salt each. Sessions are random tokens in an `httpOnly` SameSite cookie, stored only as a hash, and last thirty days.
+- Sign-in attempts are limited to eight every fifteen minutes, and requests from other sites are refused.
+- Everything sits in one SQLite file under `data/`.
 
-- Create an account with a password and verify it by email, or use **Google sign-in**. Google sign-in uses an authorization-code flow with a `state` cookie. If the Google account uses an email address that already belongs to a password-based account, the two accounts are linked rather than creating a duplicate.
-- Passwords are stored using scrypt (`N=2^16`, `r=8`) with a separate salt for each account, and comparisons run in constant time. Sessions use 32 random bytes in an `httpOnly` SameSite cookie. Only a SHA-256 hash is stored, and sessions last for thirty days.
-- Sign-in attempts are rate-limited to eight per address every fifteen minutes. From the outside, an incorrect password and an unknown email address look the same. Changing your password also ends every other active session.
-- The account stores your email, name, organisation, optional phone number, notes, your latest 60 Sybil questions, and up to 120 injected hazards. It doesn't collect anything else — there's no telemetry.
-- All account data lives in a single SQLite file using `node:sqlite`. The schema is created the first time the server starts, and there are no runtime dependencies or extra services to run.
-- If SMTP isn't configured, verification links are printed in the terminal and saved under `data/mail/`. That means a fresh checkout can still handle account verification without any mail-server setup.
+## What I learned
+
+- **Fit the right quantity.** Squared satellite distance is an exact parabola under straight-line relative motion, so three samples give the closest approach.
+- **Frames decide correctness.** A number is only right in the frame it was computed in (TEME, Earth-fixed, WGS84), so conversions belong in one tested place.
+- **Compose with algebra.** Min, max and zero-inside-a-cut keep hazard depth in [0, 1] and effects order-independent.
+- **Uncertainty is part of the answer.** A miss distance means little without its sigmas, and element age is what makes them grow, so risk, burns and navigation error all carry their error model.
+- **Honest evaluation beats a bigger model.** A chronological split and baselines (persistence, climatology, ridge) showed the network's edge is real but modest.
+- **Trust boundaries.** User code and model output are untrusted input, hence the build jail, the parser instead of `eval`, and tool-only figures.
+- **Signal processing for interfaces.** Hysteresis, class margins and a One Euro filter turn a noisy classifier into a control.
+
+## Challenges I faced
+
+- **Scale in a browser tab.** Naive screening is O(n²) per step, fixed by altitude pruning, typed arrays and overlapping time slices across workers.
+- **A real-time budget.** Hooks run inside an animation frame, so they get hard time budgets, and bulk data crosses to JavaScript as packed buffers.
+- **Running untrusted Rust.** Compiling needs a network and executes code, so I split it into a network stage that runs nothing and an offline jailed stage.
+- **Wrap-around bugs.** The antimeridian and magnetic local time at midnight both break naive tests, fixed by unwrapping longitudes and wrapping windows.
+- **Two languages, one answer.** The collision probability exists in both Rust and JavaScript, so tests pin them to the same value to 1e-9.
+- **Canvas ignores OpenType features.** I baked the alternates into the font's character map and drew the slashed zero into the outlines.
 
 ## Known gaps
 
-- If CelesTrak can't be reached, AOS falls back to a synthetic Walker constellation. The log makes it clear when this happens.
-- Hazard effects currently use Spatial Geometric Heuristics forgoing Scintillation Models, and debris objects aren't propagated.
+- If CelesTrak can't be reached, AOS shows a synthetic constellation instead, and the log says so.
+- Public TLEs come with no error figures, so collision odds rest on the modelled error described above.
+- A script's `on_load` runs before the first forecast arrives, so read the forecast from `on_tick` or `on_weather`.
 
 ## Map of the repo
 
 ```text
-index.html              deck, scroll scaffold
-orbital.html            live console
-core.html               core, where an operator's scripts live
-profile.html            the gate and the profile sheet
-device.html             the wrong-device page
-404.html                the lost page
+index.html, src/*.js    the deck
+orbital.html            the console            src/orbital/
+nudge.html              avoidance burns        src/nudge/
+passes.html             Range                  src/passes/, src/coverage/
+core.html               operator scripts       src/core/
+docs.html               the scripting manual   src/docs/
+profile.html            accounts               src/profile/
+404.html, device.html   the lost page, and the one for phones
 
-src/main.js             deck wiring
-src/director.js         hold-to-hold state machine
-src/stage.js            still and clip playback
-src/media.js            preloading, codec choice
-src/data/scene.js       holds and hotspots
-src/device-gate.js      turns incompatible devices away
-
-src/orbital/world.js    orbits, links, hazards, summary
-src/orbital/globe.js    three.js scene, picking
-src/orbital/ui.js       layers, hazard stack, inspector, chat
-src/orbital/data.js     constellation definitions, scale
-src/orbital/catalogue.js   CelesTrak elements and SGP4 propagation
-src/orbital/spaceweather.js live NOAA feeds, spliced onto the baked tail
-src/orbital/kpfeatures.js  the feature set, shared by trainer and console
-src/orbital/forecast.js    inference on the trained weights
-src/orbital/live.js        measurements and predictions into hazards
-src/orbital/model/         the trained network and its scorecard
-src/orbital/ephemeris.js   Sun and planet positions, from Keplerian elements
-src/orbital/bearings.js    edge-of-screen direction arrows
-src/orbital/tools.js       the agent tools, with schemas
-src/orbital/sybil.js       the agent loop and system prompt
-src/orbital/agent.js       the keyword parser, used when no model is set
-src/orbital/core.js        the bridge to the engine
-src/orbital/instance.js    the open console's own scripts, running
-src/orbital/filters.js     One Euro smoothing and helpers
-src/orbital/tracking.js    hand features and identity across frames
-src/orbital/gestures.js    posture classification and rates
-src/orbital/hands.js       webcam and the gesture-recognition model
-
-src/core/main.js        page wiring, the build, and the bundle preview
-src/core/ui.js          the board, the shelf, the viewer, the brief
-src/core/client.js      the script endpoints, from the page
-src/profile/            the gate, the sheet, and the sky behind them
-src/session.js          who is signed in, shared by all pages
-src/ui/board.js         the notification board, shared by both pages
-
-core/aos-sim/           the scripting contract: types and traits only
-core/aos-core/          the engine: propagation, screening, links, hazards, host, ABI
-core/aos-instance/      the wasm bundle, engine plus this instance's scripts
-assets/core/            the committed default bundle
-docs/SCRIPTING.md       the whole contract surface, documented
+core/aos-sim/           the scripting contract, types and traits only
+core/aos-core/          the engine
+core/aos-instance/      the wasm bundle: engine plus an operator's scripts
 examples/               seven working scripts
 
-scripts/serve.mjs       the dev server
-scripts/llm.mjs         provider adapters for the chat relay
-scripts/core.mjs        builds the engine and installs it
-scripts/forge.mjs       compiles an operator's scripts, in a sandbox
-scripts/spaceweather.mjs downloads 94 years of geomagnetic record
-scripts/train-kp.mjs    trains the forecaster, prints the scorecard
-scripts/db.mjs          SQLite schema and statements
-scripts/accounts.mjs    validation, scrypt, sessions, throttling
-scripts/api.mjs         the account endpoints
-scripts/mail.mjs        SMTP client and the no-mail fallback
-scripts/oauth.mjs       Google's authorization code flow
-
-test/                   1100+ checks: simulation, engine ABI, forge jail,
-                        accounts, auth end to end, ephemeris, tracking,
-                        gestures, forecaster, TLE parsing, LLM adapters
-media/                  pre-rendered holds, clips, loop
-assets/textures/        NASA Blue Marble day, night, clouds
+scripts/serve.mjs       the server
+scripts/api.mjs         accounts and saved work
+scripts/llm.mjs         Sybil's relay to each provider
+scripts/forge.mjs       the sandboxed script build
+scripts/train-kp.mjs    trains the forecaster
+test/                   the checks, npm test runs them
 ```
 
-## Custom Typeface
+## Closing thoughts
 
-Every number on the site uses **AOS Console**, a typeface designed specifically for this project. It isn't a font you can simply download: `scripts/buildfont.py` creates it - inspired by Satoshi, and that process is what makes it work for the console. The readouts need **tabular figures**, so changing a digit doesn't shift the rest of the column, and a **slashed zero**, so a zero can't be mistaken for the letter O in a satellite ID. Satoshi supports the first through an optional OpenType feature, but doesn't include the second.
-
-Optional font features are awkward here because browsers only use them when explicitly asked to, and they don't apply inside `<canvas>` — which is where the console draws its graphics. To avoid that problem, the build puts the alternate forms directly into the font's cmap, making them the default glyphs. Canvas can then use them without any extra configuration.
-
-The slashed zero is made by placing Satoshi's own `slashlongcomb.case` glyph over its tabular zero, since the font doesn't provide a feature for that combination. The build also includes a single-storey **a** and **g**, along with alternate versions of **G**, **t**, and **Q**.
-
-To rebuild the font:
-
-```sh
-python -m venv .venv && .venv/bin/pip install fonttools brotli
-.venv/bin/python scripts/buildfont.py
-```
-
-The original Satoshi files may be found in `assets/fonts/` as the build source and CSS fallback.
+Building a capable system is only half the job; making it reliable, understandable and honest is the other half. In AOS that principle is enforced by structure rather than by good intentions: provenance is a type, a figure Sybil quotes must come from a tool, a forecast ships with its baselines and its caveat, user code runs under a budget in a jail, and every known gap is written down. A system that admits what it doesn't know is more useful than one that just sounds certain.
 
 ## Credits
 
-The Earth textures come from NASA Visible Earth: Blue Marble Next Generation, Black Marble 2016, and a cloud composite (public domain). The Satoshi typeface is by Indian Type Foundry and is available through Fontshare.
-
-## Under the hood
-
-WGS84 ellipsoid geodesy with TEME↔ECEF rotation through the IAU GMST polynomial and Bowring's closed-form geodetic inversion; SGP4 from TLE alongside a J2 secular propagator with Newton–Raphson eccentric anomaly, Walker patterns and sun-synchronous inclinations inverted from the J2 nodal rate; conjunction screening by apogee–perigee band admission filter, coarse sweep with three-point minimum detection, parabolic sub-step TCA fit and golden-section refinement to millisecond tolerance, Foster-method collision probability over a 32×64 polar quadrature, struct-of-arrays buffers with a zero-allocation inner loop, sharded across six Web Workers;   
-
-free-space path loss at 20·log10(4πd/λ) from L to V and optical with a 1/sin(ε) slant-path penalty and a nine-layer piecewise-exponential atmosphere scaled by (F10.7/150)^0.6 and ap inflation; f⁻² flare attenuation and a 67° − 2·Kp auroral oval in dipole colatitude over the 18–06 MLT sector; hazard footprints as a depth-field algebra of caps, ellipses, shells, orbit bands, sunlit hemispheres, magnetic bands and polygon rings under intersection, union and difference, with step, trapezoid, exponential-decay, Gaussian, recurring and persistent envelopes; 
-
-a 20→24→12→2 tanh MLP with Glorot init, Adam, dual regression and probability heads, Carrington-lag and 81-day F10.7 anomaly features, a strictly chronological split, early stopping on RMSE + 4·Brier and a seeded PRNG, scoring 1.124 RMSE, 0.856 MAE and 0.0727 Brier for 16.7% and 25.5% skill over persistence and climatology with a detection/false-alarm/CSI reliability table;   
-
-an operator data layer of line-addressed documents, cited facts and named models resolved facts → models → live readings with cycle detection, evaluated by a hand-written tokeniser and precedence-climbing parser over a lazily-branching AST interpreter; a zero-dependency contract crate, single-dependency engine, hand-rolled streaming JSON writer and ~360 KB bundle behind a versioned C ABI with monomorphized script dispatch, trait-level overrides for propagator, screening, link budget, atmosphere and visibility, and a manifest introspected from the compiled `.wasm`; 
-
-two-stage `bwrap --unshare-all --die-with-parent` build isolation with offline compilation and CPU and file-size rlimits; GLSL terminator smoothstep and `pow(1 - |N·V|, 3.2)` Fresnel rim over typed-array point clouds with screen-space occlusion-aware picking, inverse-quaternion edge bearings and Rodrigues sky alignment; and greedy nearest-neighbour hand-track association with handedness penalties, One Euro adaptive filtering, score fusion with margin and floor gating, and asymmetric 2/4-frame hysteresis.
+Earth textures are from NASA Visible Earth: Blue Marble Next Generation, Black Marble 2016 and a cloud composite. Satoshi is by Indian Type Foundry, through Fontshare. Satellite elements come from CelesTrak, space weather from NOAA SWPC, and the geomagnetic record from GFZ Potsdam.
